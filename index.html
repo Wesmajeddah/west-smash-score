@@ -1158,6 +1158,9 @@
             font-size:7px !important;
             line-height:1.1 !important;
         }
+
+        /* User request: remove the rally animation at the top of End Match only. */
+        #finish-match-modal-content .dance-stage-container { display:none !important; }
 </style>
 <style id="wesma-end-match-animation-removal">
 /* User request: remove the rally animation at the top of the End Match screen only. */
@@ -6852,7 +6855,7 @@
 &lt;/style&gt;
 &lt;style id=&quot;wesma-film-fix-style&quot;&gt;
 /* Blur only the actual background artwork; keep lightning and winner crisp. */
-.scene{filter:none!important;transform:none!important;background-image:none!important;background-color:transparent!important;overflow:hidden!important;}
+.scene{filter:none!important;transform:none!important;overflow:hidden!important;}
 .scene .film-blurred-bg{position:absolute!important;inset:-34px!important;z-index:0!important;pointer-events:none!important;background-repeat:no-repeat!important;background-size:cover!important;background-position:center center!important;filter:blur(22px) brightness(.42) saturate(.72)!important;transform:scale(1.08)!important;}
 .scene&gt;.skyglow,.scene&gt;.rain,.scene&gt;.storm{position:absolute!important;z-index:2!important;}
 .scene&gt;.storm{opacity:1!important;filter:drop-shadow(0 0 18px rgba(255,218,112,.95))!important;}
@@ -6889,9 +6892,9 @@
 &lt;script&gt;
 const keys=[[&#x27;eyebrow&#x27;,&#x27;Opening small text&#x27;],[&#x27;champTitle&#x27;,&#x27;Opening title (use line break with /)&#x27;],[&#x27;titleSub&#x27;,&#x27;Opening subtitle&#x27;],[&#x27;winnerLabel&#x27;,&#x27;Winner label&#x27;],[&#x27;winnerName&#x27;,&#x27;Champion name&#x27;],[&#x27;winnerTag&#x27;,&#x27;Winner tagline&#x27;],[&#x27;historyLabel&#x27;,&#x27;History heading&#x27;],[&#x27;historyName&#x27;,&#x27;History name&#x27;],[&#x27;wins&#x27;,&#x27;Wins number&#x27;],[&#x27;winsLabel&#x27;,&#x27;Wins label&#x27;],[&#x27;plays&#x27;,&#x27;Plays number&#x27;],[&#x27;playsLabel&#x27;,&#x27;Plays label&#x27;],[&#x27;losses&#x27;,&#x27;Losses number&#x27;],[&#x27;lossesLabel&#x27;,&#x27;Losses label&#x27;],[&#x27;opponentLabel&#x27;,&#x27;Most defeated label&#x27;],[&#x27;opponent&#x27;,&#x27;Opponent name&#x27;],[&#x27;specialTag&#x27;,&#x27;Special champion tag&#x27;],[&#x27;footerText&#x27;,&#x27;Footer text&#x27;]];
 const fields=document.getElementById(&#x27;fields&#x27;);keys.forEach(([id,label])=&gt;{const d=document.createElement(&#x27;div&#x27;);d.className=&#x27;field&#x27;;const l=document.createElement(&#x27;label&#x27;);l.textContent=label;const input=document.createElement(&#x27;input&#x27;);input.id=&#x27;field_&#x27;+id;input.value=document.getElementById(id).innerText.replace(/\n/g,&#x27; / &#x27;);d.append(l,input);fields.append(d)});
-const panel=document.getElementById(&#x27;editPanel&#x27;),menu=document.getElementById(&#x27;filmMenu&#x27;);
+const panel=document.getElementById(&#x27;editPanel&#x27;),menu=document.getElementById(&#x27;filmMenu&#x27;);menu.style.display=&#x27;none&#x27;;
 document.getElementById(&#x27;filmEye&#x27;).onclick=()=&gt;menu.classList.toggle(&#x27;open&#x27;);
-document.getElementById(&#x27;filmEditToggle&#x27;).onclick=()=&gt;panel.classList.toggle(&#x27;open&#x27;);
+document.getElementById(&#x27;filmEditToggle&#x27;).onclick=()=&gt;{const open=panel.style.display!==&#x27;block&#x27;;panel.style.display=open?&#x27;block&#x27;:&#x27;none&#x27;;panel.classList.toggle(&#x27;open&#x27;,open);};
 document.getElementById(&#x27;applyBtn&#x27;).onclick=()=&gt;{keys.forEach(([id])=&gt;{let v=document.getElementById(&#x27;field_&#x27;+id).value;document.getElementById(id).innerHTML=id===&#x27;champTitle&#x27;?v.replace(/\s*\/\s*/g,&#x27;&lt;br&gt;&#x27;):v.replace(/&amp;/g,&#x27;&amp;amp;&#x27;).replace(/&lt;/g,&#x27;&amp;lt;&#x27;).replace(/&gt;/g,&#x27;&amp;gt;&#x27;)});panel.classList.remove(&#x27;open&#x27;)};
 function replay(){panel.classList.remove(&#x27;open&#x27;);menu.classList.remove(&#x27;open&#x27;);document.getAnimations().forEach(a=&gt;{a.cancel();a.play()});document.getElementById(&#x27;progressBar&#x27;).style.animation=&#x27;none&#x27;;void document.getElementById(&#x27;progressBar&#x27;).offsetWidth;document.getElementById(&#x27;progressBar&#x27;).style.animation=&#x27;progress 16s linear forwards&#x27;;document.getElementById(&#x27;rain&#x27;).style.opacity=&#x27;0&#x27;;setTimeout(()=&gt;{document.getElementById(&#x27;rain&#x27;).style.opacity=&#x27;.32&#x27;},5000);setTimeout(()=&gt;{document.getElementById(&#x27;storm&#x27;).classList.remove(&#x27;flash&#x27;);void document.getElementById(&#x27;storm&#x27;).offsetWidth;document.getElementById(&#x27;storm&#x27;).classList.add(&#x27;flash&#x27;)},5000)}
 document.getElementById(&#x27;filmRestart&#x27;).onclick=replay;
@@ -6937,7 +6940,17 @@ window.addEventListener(&#x27;message&#x27;,function(event){
    setupFilmBackground();
    const eye=document.getElementById(&#x27;filmEye&#x27;),menu=document.getElementById(&#x27;filmMenu&#x27;);
    if(eye){eye.textContent=&#x27;⚙ DOWNLOAD / MUSIC&#x27;;eye.setAttribute(&#x27;aria-label&#x27;,&#x27;Open download and music options&#x27;);eye.title=&#x27;Open download and music options&#x27;;}
-   if(menu){menu.style.zIndex=&#x27;65&#x27;;}
+   if(menu){
+     menu.style.cssText += &#x27;;display:none;position:absolute;top:54px;right:8px;width:min(320px,calc(100% - 16px));max-height:82%;overflow:auto;box-sizing:border-box;padding:12px;background:rgba(5,8,14,.98);border:1px solid rgba(232,192,101,.75);border-radius:12px;box-shadow:0 20px 50px #000b;font:11px Arial,sans-serif;color:#fff;z-index:9999;&#x27;;
+     menu.querySelectorAll(&#x27;button&#x27;).forEach(function(b){b.style.cssText=&#x27;display:block;width:100%;min-height:40px;margin:7px 0;padding:10px;border:1px solid #8b6b2d;border-radius:8px;background:#111923;color:#ffe6a0;text-align:center;font:900 12px Arial,sans-serif;box-sizing:border-box;cursor:pointer;&#x27;;});
+     menu.querySelectorAll(&#x27;.film-small&#x27;).forEach(function(e){e.style.cssText=&#x27;display:block;color:#cbd5e1;font:11px/1.45 Arial,sans-serif;margin:6px 0;&#x27;;});
+     menu.querySelectorAll(&#x27;label&#x27;).forEach(function(e){e.style.cssText=&#x27;display:block;color:#e8d39b;font:11px Arial,sans-serif;margin:4px 0;&#x27;;});
+     menu.querySelectorAll(&#x27;input[type=number]&#x27;).forEach(function(e){e.style.cssText=&#x27;display:block;width:100%;min-height:40px;padding:8px;background:#0c121b;border:1px solid #4b5563;border-radius:6px;color:#fff;font:16px Arial,sans-serif;box-sizing:border-box;&#x27;;});
+     var row=menu.querySelector(&#x27;.film-row&#x27;);if(row)row.style.cssText=&#x27;display:grid;grid-template-columns:1fr 1fr;gap:8px;&#x27;;
+     var edit=menu.querySelector(&#x27;#editPanel&#x27;);if(edit)edit.style.cssText=&#x27;display:none;margin-top:10px;padding:10px;background:#080d15;border:1px solid #4b5563;border-radius:8px;color:#fff;&#x27;;
+   }
+   if(eye){eye.textContent=&#x27;◉&#x27;;eye.style.cssText=&#x27;position:absolute;top:10px;right:10px;z-index:10000;width:34px;height:34px;border:1px solid rgba(255,220,130,.5);border-radius:50%;display:grid;place-items:center;background:rgba(4,7,12,.55);color:rgba(255,232,166,.55);font:16px Arial,sans-serif;cursor:pointer;opacity:.42;&#x27;;eye.onclick=function(){var opened=menu.style.display!==&#x27;block&#x27;;menu.style.display=opened?&#x27;block&#x27;:&#x27;none&#x27;;menu.classList.toggle(&#x27;open&#x27;,opened);eye.style.opacity=opened?&#x27;1&#x27;:&#x27;.42&#x27;;};}
+   
    const choose=document.getElementById(&#x27;filmChooseMusic&#x27;);
    if(choose){choose.textContent=&#x27;ADD / CHANGE SONG&#x27;;choose.style.display=&#x27;block&#x27;;}
    const download=document.getElementById(&#x27;filmDownload&#x27;);
@@ -6948,7 +6961,7 @@ window.addEventListener(&#x27;message&#x27;,function(event){
 })();
 &lt;/script&gt;
 &lt;/body&gt;&lt;/html&gt;
-&quot; style=&quot;display:block;width:100%;height:min(78vh,900px);min-height:520px;border:0;border-radius:10px;background:#111;overflow:hidden&quot; allow=&quot;autoplay" style="display:none;width:100%;height:min(72vh,820px);min-height:390px;border:0;border-radius:10px;background:#111;overflow:hidden" allow="autoplay"></iframe>
+&quot; style=&quot;display:block;width:100%;height:min(78vh,900px);min-height:520px;border:0;border-radius:10px;background:#111;overflow:hidden&quot; allow=&quot;autoplay&quot; style=&quot;display:none;width:100%;height:min(72vh,820px);min-height:390px;border:0;border-radius:10px;background:#111;overflow:hidden&quot; allow=&quot;autoplay"></iframe>
                     <canvas id="wesma-film-canvas" width="720" height="1280" style="display:none"></canvas>
                     <input id="wesma-film-audio" type="file" accept="audio/*" style="display:none">
                     <input id="wesma-film-start" type="number" value="0" style="display:none">
