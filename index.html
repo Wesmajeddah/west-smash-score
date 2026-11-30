@@ -6426,8 +6426,27 @@
                 </div>
 
                 <!-- Cinematic Film: exact editable background/design from the attached HTML -->
+                                <!-- Full Summary Table -->
+                <div class="space-y-1 text-left pt-1">
+                    <div class="text-[10px] font-bold text-[#5c4033] uppercase flex items-center gap-1">
+                        <i class="fa-solid fa-list-check text-[#8c6239]"></i> ഫൈനൽ സ്കോർ ഷീറ്റ്:
+                    </div>
+                    <div class="overflow-x-auto bg-white rounded-xl border border-[#e6decb] p-1 shadow-2xs">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-[#e6decb] text-[8px] text-slate-500 uppercase text-center font-bold">
+                                    <th class="py-0.5 px-1 text-left">🏸 ടീം / Team</th>
+                                    <th class="py-0.5 px-1">🏸 PLAY</th>
+                                    <th class="py-0.5 px-1">🏆 WIN</th>
+                                    <th class="py-0.5 px-1">❌ LOSS</th>
+                                </tr>
+                            </thead>
+                            <tbody>${teamsTableHtml}</tbody>
+                        </table>
+                    </div>
+                </div>
                 <section id="wesma-film-studio" class="my-3 rounded-xl border border-amber-300/70 bg-slate-950 p-2 text-white shadow-lg">
-                    <div class="text-center text-[11px] font-black tracking-[.18em] text-amber-200">WESMA • CINEMATIC FILM</div>
+                    <button id="wesma-film-open-toggle" type="button" class="w-full rounded-lg border border-amber-300/30 bg-slate-900/70 px-3 py-2 text-left text-[11px] font-black tracking-[.12em] text-amber-200">▶ CINEMATIC FILM — TAP TO OPEN</button>
                     <iframe id="wesma-film-editable-frame" title="WESMA editable cinematic film" srcdoc="&lt;!DOCTYPE html&gt;
 &lt;html lang=&quot;en&quot;&gt;
 &lt;head&gt;
@@ -6767,6 +6786,63 @@
 .controls,.panel,.playbar,.progress{z-index:25!important}
 @media(max-width:390px){.name{font-size:clamp(54px,16vw,100px)!important;-webkit-text-stroke:2px #ff9aa3!important}}
 
+
+/* USER-REQUESTED CINEMATIC FILM ONLY refinements */
+.scene{
+  filter:blur(18px) brightness(.18) saturate(.42)!important;
+  transform:scale(1.12)!important;
+}
+.scene .storm{opacity:1!important;filter:drop-shadow(0 0 18px rgba(255,218,112,.9))!important}
+.storm{
+  background:linear-gradient(110deg,transparent 34%,rgba(255,255,255,.92) 49%,rgba(255,218,112,.78) 50%,transparent 64%)!important;
+}
+.winner::after{
+  background:
+   linear-gradient(116deg,transparent 0 43%,rgba(255,255,255,0) 43.2%,#fff 43.45%,#ffe28a 43.7%,transparent 44.1%),
+   linear-gradient(67deg,transparent 0 57%,#fff 57.2%,#ffd65b 57.5%,transparent 57.9%),
+   linear-gradient(128deg,transparent 0 30%,rgba(255,255,255,.95) 30.2%,#ffcc42 30.45%,transparent 30.8%)!important;
+  filter:drop-shadow(0 0 10px #ffd65b) drop-shadow(0 0 24px #ffb800)!important;
+}
+.name{
+  font-family:Impact,&#x27;Arial Black&#x27;,&#x27;Franklin Gothic Heavy&#x27;,system-ui,sans-serif!important;
+  font-size:clamp(72px,19vw,170px)!important;
+  font-weight:1000!important;
+  letter-spacing:-.055em!important;
+  color:#ffd76b!important;
+  background:linear-gradient(180deg,#fff9d9 0%,#ffe99a 12%,#d69b2a 28%,#fff1ad 43%,#8e5811 58%,#f6c94f 72%,#fff4c6 84%,#75430b 100%)!important;
+  -webkit-background-clip:text!important;background-clip:text!important;-webkit-text-fill-color:transparent!important;
+  -webkit-text-stroke:2.8px #ffe6a0!important;
+  text-shadow:0 2px 0 #fff1b5,0 5px 0 #9d6a13,0 9px 0 #4b3008,0 15px 0 #160d04,0 22px 26px #000,0 0 24px rgba(255,203,55,.95),0 0 55px rgba(230,156,0,.8)!important;
+  filter:drop-shadow(0 0 7px rgba(255,203,55,.95)) drop-shadow(0 18px 18px #000)!important;
+}
+.name:before{
+  content:&quot;&quot;!important;position:absolute!important;inset:-12% -7%!important;z-index:-1!important;pointer-events:none!important;
+  background:
+    repeating-linear-gradient(128deg,transparent 0 17px,rgba(28,16,2,.95) 18px 20px,transparent 21px 34px),
+    repeating-linear-gradient(54deg,transparent 0 29px,rgba(255,246,199,.85) 30px 31px,transparent 32px 47px)!important;
+  -webkit-mask:linear-gradient(90deg,#000,transparent 9%,#000 15%,transparent 21%,#000 35%,transparent 43%,#000 50%,transparent 57%,#000 70%,transparent 78%,#000)!important;
+  mask:linear-gradient(90deg,#000,transparent 9%,#000 15%,transparent 21%,#000 35%,transparent 43%,#000 50%,transparent 57%,#000 70%,transparent 78%,#000)!important;
+  opacity:.62!important;mix-blend-mode:overlay!important;
+}
+@media(max-width:390px){.name{font-size:clamp(58px,17vw,110px)!important;-webkit-text-stroke:2px #ffe6a0!important}}
+/* Remove the pause/history scene buttons from the film view. */
+.playbar{display:none!important}
+/* Replace visible edit/replay icons with a discreet eye-menu control. */
+.controls{display:none!important}
+.film-eye{
+ position:absolute;top:12px;right:12px;z-index:40;width:30px;height:30px;border:1px solid rgba(244,211,139,.18);
+ border-radius:50%;display:grid;place-items:center;background:rgba(2,4,8,.12);color:rgba(255,232,166,.28);
+ font:14px Arial,sans-serif;cursor:pointer;opacity:.18;transition:opacity .2s,background .2s
+}
+.film-eye:focus,.film-eye:active{opacity:1;background:rgba(3,6,11,.9);color:#ffe6a0}
+.film-menu{position:absolute;top:48px;right:10px;z-index:45;display:none;width:min(300px,calc(100% - 20px));max-height:78%;overflow:auto;padding:12px;background:rgba(5,8,14,.97);border:1px solid rgba(232,192,101,.55);border-radius:12px;box-shadow:0 20px 50px #000b;font:11px Arial,sans-serif}
+.film-menu.open{display:block}
+.film-menu button,.film-menu label{display:block;width:100%;margin:7px 0;padding:9px;border:1px solid #7b6028;border-radius:7px;background:#111923;color:#ffe6a0;text-align:center;font-weight:800;cursor:pointer}
+.film-menu .film-small{font-size:9px;color:#c4cbd4;line-height:1.45}
+.film-menu input[type=number],.film-menu input[type=range]{width:100%;margin:4px 0 10px}
+.film-menu input[type=number]{padding:7px;background:#0c121b;border:1px solid #374151;border-radius:5px;color:white}
+.film-menu .film-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+
 &lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;&lt;main class=&quot;stage&quot; id=&quot;stage&quot;&gt;
@@ -6775,18 +6851,40 @@
 &lt;section class=&quot;winner&quot;&gt;&lt;div class=&quot;blood-sheet&quot; aria-hidden=&quot;true&quot;&gt;&lt;/div&gt;&lt;div class=&quot;winner-label&quot; id=&quot;winnerLabel&quot;&gt;THE CHAMPION&lt;/div&gt;&lt;div class=&quot;name&quot; id=&quot;winnerName&quot;&gt;MUJEEB&lt;/div&gt;&lt;div class=&quot;tagline&quot; id=&quot;winnerTag&quot;&gt;BUILT BY VICTORY&lt;/div&gt;&lt;/section&gt;
 &lt;section class=&quot;details&quot;&gt;&lt;div class=&quot;history&quot; id=&quot;historyLabel&quot;&gt;CHAMPION HISTORY&lt;/div&gt;&lt;div class=&quot;detail-name&quot; id=&quot;historyName&quot;&gt;MUJEEB&lt;/div&gt;&lt;div class=&quot;stats&quot;&gt;&lt;div class=&quot;stat&quot;&gt;&lt;strong id=&quot;wins&quot;&gt;12&lt;/strong&gt;&lt;span id=&quot;winsLabel&quot;&gt;WINS&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;stat&quot;&gt;&lt;strong id=&quot;plays&quot;&gt;18&lt;/strong&gt;&lt;span id=&quot;playsLabel&quot;&gt;PLAYS&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;stat&quot;&gt;&lt;strong id=&quot;losses&quot;&gt;6&lt;/strong&gt;&lt;span id=&quot;lossesLabel&quot;&gt;LOSSES&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;opponent&quot; id=&quot;opponentLabel&quot;&gt;MOST DEFEATED OPPONENT&lt;b id=&quot;opponent&quot;&gt;SHAFEER&lt;/b&gt;&lt;/div&gt;&lt;div class=&quot;badgeTag&quot; id=&quot;specialTag&quot;&gt;UNSTOPPABLE FORCE&lt;/div&gt;&lt;/section&gt;
 &lt;div class=&quot;footer&quot; id=&quot;footerText&quot;&gt;WESMA&lt;/div&gt;
-&lt;div class=&quot;controls&quot;&gt;&lt;button class=&quot;control&quot; id=&quot;editBtn&quot; title=&quot;Edit all text&quot; aria-label=&quot;Edit all text&quot;&gt;✎&lt;/button&gt;&lt;button class=&quot;control&quot; id=&quot;replayBtn&quot; title=&quot;Replay&quot; aria-label=&quot;Replay&quot;&gt;↻&lt;/button&gt;&lt;/div&gt;
-&lt;aside class=&quot;panel&quot; id=&quot;editPanel&quot;&gt;&lt;h2&gt;EDIT CINEMATIC TEXT&lt;/h2&gt;&lt;div id=&quot;fields&quot;&gt;&lt;/div&gt;&lt;button id=&quot;applyBtn&quot;&gt;APPLY TEXT&lt;/button&gt;&lt;div class=&quot;hint&quot;&gt;Edits update the actual scene text — no extra overlay. Tap replay to preview the reveal from the beginning.&lt;/div&gt;&lt;/aside&gt;
-&lt;div class=&quot;playbar&quot;&gt;&lt;button id=&quot;pauseBtn&quot;&gt;PAUSE&lt;/button&gt;&lt;button id=&quot;showDetailsBtn&quot;&gt;HISTORY SCENE&lt;/button&gt;&lt;/div&gt;&lt;div class=&quot;progress&quot;&gt;&lt;i id=&quot;progressBar&quot;&gt;&lt;/i&gt;&lt;/div&gt;
+&lt;button class=&quot;film-eye&quot; id=&quot;filmEye&quot; title=&quot;Film settings&quot; aria-label=&quot;Film settings&quot;&gt;◉&lt;/button&gt;
+&lt;div class=&quot;film-menu&quot; id=&quot;filmMenu&quot;&gt;
+  &lt;div style=&quot;font-weight:900;letter-spacing:.12em;color:#f3d78b;margin-bottom:8px&quot;&gt;CINEMATIC FILM SETTINGS&lt;/div&gt;
+  &lt;button type=&quot;button&quot; id=&quot;filmEditToggle&quot;&gt;EDIT TEXT&lt;/button&gt;
+  &lt;button type=&quot;button&quot; id=&quot;filmRestart&quot;&gt;RESTART FILM&lt;/button&gt;
+  &lt;div class=&quot;film-small&quot;&gt;ADD YOUR MUSIC&lt;/div&gt;
+  &lt;button type=&quot;button&quot; id=&quot;filmChooseMusic&quot;&gt;CHOOSE AUDIO FILE&lt;/button&gt;
+  &lt;div class=&quot;film-row&quot;&gt;&lt;div&gt;&lt;label for=&quot;filmAudioStart&quot;&gt;Start (sec)&lt;/label&gt;&lt;input id=&quot;filmAudioStart&quot; type=&quot;number&quot; min=&quot;0&quot; step=&quot;0.1&quot; value=&quot;0&quot;&gt;&lt;/div&gt;&lt;div&gt;&lt;label for=&quot;filmAudioEnd&quot;&gt;End (sec)&lt;/label&gt;&lt;input id=&quot;filmAudioEnd&quot; type=&quot;number&quot; min=&quot;0&quot; step=&quot;0.1&quot; value=&quot;0&quot;&gt;&lt;/div&gt;&lt;/div&gt;
+  &lt;div class=&quot;film-small&quot;&gt;Choose the exact portion of the selected track. Film download requires at least 16 seconds.&lt;/div&gt;
+  &lt;div class=&quot;film-row&quot;&gt;&lt;button type=&quot;button&quot; id=&quot;filmMusicPreview&quot;&gt;PREVIEW&lt;/button&gt;&lt;button type=&quot;button&quot; id=&quot;filmDownload&quot;&gt;EASY DOWNLOAD&lt;/button&gt;&lt;/div&gt;
+  &lt;button type=&quot;button&quot; id=&quot;filmStop&quot;&gt;STOP&lt;/button&gt;
+  &lt;div class=&quot;film-small&quot; id=&quot;filmAudioStatus&quot;&gt;Select a music file, then set its start and end seconds.&lt;/div&gt;
+  &lt;aside class=&quot;panel&quot; id=&quot;editPanel&quot;&gt;&lt;h2&gt;EDIT CINEMATIC TEXT&lt;/h2&gt;&lt;div id=&quot;fields&quot;&gt;&lt;/div&gt;&lt;button id=&quot;applyBtn&quot;&gt;APPLY TEXT&lt;/button&gt;&lt;div class=&quot;hint&quot;&gt;Text edits apply directly to the film scene.&lt;/div&gt;&lt;/aside&gt;
+&lt;/div&gt;
+&lt;div class=&quot;progress&quot;&gt;&lt;i id=&quot;progressBar&quot;&gt;&lt;/i&gt;&lt;/div&gt;
 &lt;/main&gt;
 &lt;script&gt;
 const keys=[[&#x27;eyebrow&#x27;,&#x27;Opening small text&#x27;],[&#x27;champTitle&#x27;,&#x27;Opening title (use line break with /)&#x27;],[&#x27;titleSub&#x27;,&#x27;Opening subtitle&#x27;],[&#x27;winnerLabel&#x27;,&#x27;Winner label&#x27;],[&#x27;winnerName&#x27;,&#x27;Champion name&#x27;],[&#x27;winnerTag&#x27;,&#x27;Winner tagline&#x27;],[&#x27;historyLabel&#x27;,&#x27;History heading&#x27;],[&#x27;historyName&#x27;,&#x27;History name&#x27;],[&#x27;wins&#x27;,&#x27;Wins number&#x27;],[&#x27;winsLabel&#x27;,&#x27;Wins label&#x27;],[&#x27;plays&#x27;,&#x27;Plays number&#x27;],[&#x27;playsLabel&#x27;,&#x27;Plays label&#x27;],[&#x27;losses&#x27;,&#x27;Losses number&#x27;],[&#x27;lossesLabel&#x27;,&#x27;Losses label&#x27;],[&#x27;opponentLabel&#x27;,&#x27;Most defeated label&#x27;],[&#x27;opponent&#x27;,&#x27;Opponent name&#x27;],[&#x27;specialTag&#x27;,&#x27;Special champion tag&#x27;],[&#x27;footerText&#x27;,&#x27;Footer text&#x27;]];
 const fields=document.getElementById(&#x27;fields&#x27;);keys.forEach(([id,label])=&gt;{const d=document.createElement(&#x27;div&#x27;);d.className=&#x27;field&#x27;;const l=document.createElement(&#x27;label&#x27;);l.textContent=label;const input=document.createElement(&#x27;input&#x27;);input.id=&#x27;field_&#x27;+id;input.value=document.getElementById(id).innerText.replace(/\n/g,&#x27; / &#x27;);d.append(l,input);fields.append(d)});
-const panel=document.getElementById(&#x27;editPanel&#x27;);document.getElementById(&#x27;editBtn&#x27;).onclick=()=&gt;panel.classList.toggle(&#x27;open&#x27;);
+const panel=document.getElementById(&#x27;editPanel&#x27;),menu=document.getElementById(&#x27;filmMenu&#x27;);
+document.getElementById(&#x27;filmEye&#x27;).onclick=()=&gt;menu.classList.toggle(&#x27;open&#x27;);
+document.getElementById(&#x27;filmEditToggle&#x27;).onclick=()=&gt;panel.classList.toggle(&#x27;open&#x27;);
 document.getElementById(&#x27;applyBtn&#x27;).onclick=()=&gt;{keys.forEach(([id])=&gt;{let v=document.getElementById(&#x27;field_&#x27;+id).value;document.getElementById(id).innerHTML=id===&#x27;champTitle&#x27;?v.replace(/\s*\/\s*/g,&#x27;&lt;br&gt;&#x27;):v.replace(/&amp;/g,&#x27;&amp;amp;&#x27;).replace(/&lt;/g,&#x27;&amp;lt;&#x27;).replace(/&gt;/g,&#x27;&amp;gt;&#x27;)});panel.classList.remove(&#x27;open&#x27;)};
-let paused=false;document.getElementById(&#x27;pauseBtn&#x27;).onclick=e=&gt;{paused=!paused;document.getAnimations().forEach(a=&gt;a.playState=paused?&#x27;paused&#x27;:&#x27;running&#x27;);e.target.textContent=paused?&#x27;PLAY&#x27;:&#x27;PAUSE&#x27;};
-function replay(){panel.classList.remove(&#x27;open&#x27;);document.getAnimations().forEach(a=&gt;{a.cancel();a.play()});document.getElementById(&#x27;progressBar&#x27;).style.animation=&#x27;none&#x27;;void document.getElementById(&#x27;progressBar&#x27;).offsetWidth;document.getElementById(&#x27;progressBar&#x27;).style.animation=&#x27;progress 16s linear forwards&#x27;;document.getElementById(&#x27;rain&#x27;).style.opacity=&#x27;0&#x27;;setTimeout(()=&gt;{document.getElementById(&#x27;rain&#x27;).style.opacity=&#x27;.32&#x27;},5000);setTimeout(()=&gt;{document.getElementById(&#x27;storm&#x27;).classList.remove(&#x27;flash&#x27;);void document.getElementById(&#x27;storm&#x27;).offsetWidth;document.getElementById(&#x27;storm&#x27;).classList.add(&#x27;flash&#x27;)},5000)}
-document.getElementById(&#x27;replayBtn&#x27;).onclick=replay;document.getElementById(&#x27;showDetailsBtn&#x27;).onclick=()=&gt;{document.querySelector(&#x27;.details&#x27;).style.animation=&#x27;detailsIn .8s forwards&#x27;;document.querySelector(&#x27;.details&#x27;).style.opacity=&#x27;1&#x27;};
+function replay(){panel.classList.remove(&#x27;open&#x27;);menu.classList.remove(&#x27;open&#x27;);document.getAnimations().forEach(a=&gt;{a.cancel();a.play()});document.getElementById(&#x27;progressBar&#x27;).style.animation=&#x27;none&#x27;;void document.getElementById(&#x27;progressBar&#x27;).offsetWidth;document.getElementById(&#x27;progressBar&#x27;).style.animation=&#x27;progress 16s linear forwards&#x27;;document.getElementById(&#x27;rain&#x27;).style.opacity=&#x27;0&#x27;;setTimeout(()=&gt;{document.getElementById(&#x27;rain&#x27;).style.opacity=&#x27;.32&#x27;},5000);setTimeout(()=&gt;{document.getElementById(&#x27;storm&#x27;).classList.remove(&#x27;flash&#x27;);void document.getElementById(&#x27;storm&#x27;).offsetWidth;document.getElementById(&#x27;storm&#x27;).classList.add(&#x27;flash&#x27;)},5000)}
+document.getElementById(&#x27;filmRestart&#x27;).onclick=replay;
+function filmParent(id){try{return window.parent.document.getElementById(id)}catch(e){return null}}
+document.getElementById(&#x27;filmChooseMusic&#x27;).onclick=()=&gt;{const f=filmParent(&#x27;wesma-film-audio&#x27;);if(f)f.click();else document.getElementById(&#x27;filmAudioStatus&#x27;).textContent=&#x27;Audio picker is unavailable in this view.&#x27;};
+function syncFilmAudioRange(){const a=filmParent(&#x27;wesma-film-start&#x27;),b=filmParent(&#x27;wesma-film-end&#x27;);if(a)a.value=document.getElementById(&#x27;filmAudioStart&#x27;).value;if(b)b.value=document.getElementById(&#x27;filmAudioEnd&#x27;).value;}
+document.getElementById(&#x27;filmMusicPreview&#x27;).onclick=()=&gt;{syncFilmAudioRange();const f=filmParent(&#x27;wesma-film-preview&#x27;);if(f)f.click();document.getElementById(&#x27;filmAudioStatus&#x27;).textContent=&#x27;Previewing selected music portion.&#x27;};
+document.getElementById(&#x27;filmDownload&#x27;).onclick=()=&gt;{syncFilmAudioRange();const f=filmParent(&#x27;wesma-film-create&#x27;);if(f)f.click();document.getElementById(&#x27;filmAudioStatus&#x27;).textContent=&#x27;Preparing cinematic film download…&#x27;};
+document.getElementById(&#x27;filmStop&#x27;).onclick=()=&gt;{const f=filmParent(&#x27;wesma-film-stop&#x27;);if(f)f.click();document.getElementById(&#x27;filmAudioStatus&#x27;).textContent=&#x27;Film stopped.&#x27;};
+function syncAudioDuration(){const parentEnd=filmParent(&#x27;wesma-film-end&#x27;);if(parentEnd&amp;&amp;Number(parentEnd.value)&gt;0){const endField=document.getElementById(&#x27;filmAudioEnd&#x27;);endField.value=parentEnd.value;endField.max=parentEnd.value;document.getElementById(&#x27;filmAudioStart&#x27;).max=parentEnd.value;}}
+const outerAudio=filmParent(&#x27;wesma-film-audio&#x27;);if(outerAudio)outerAudio.addEventListener(&#x27;change&#x27;,()=&gt;{document.getElementById(&#x27;filmAudioStatus&#x27;).textContent=&#x27;Audio selected. Choose at least 16 seconds, set start/end, preview, then Easy Download.&#x27;;setTimeout(syncAudioDuration,1200);setTimeout(syncAudioDuration,2500);});
+setTimeout(syncAudioDuration,1500);
 setTimeout(()=&gt;{document.getElementById(&#x27;rain&#x27;).style.opacity=&#x27;.32&#x27;;document.getElementById(&#x27;storm&#x27;).classList.add(&#x27;flash&#x27;)},5000);
 &lt;/script&gt;
 &lt;script&gt;
@@ -6804,7 +6902,7 @@ window.addEventListener(&#x27;message&#x27;,function(event){
 });
 &lt;/script&gt;
 &lt;/body&gt;&lt;/html&gt;
-" style="display:block;width:100%;height:min(78vh,900px);min-height:520px;border:0;border-radius:10px;background:#111;overflow:hidden" allow="autoplay"></iframe>
+&quot; style=&quot;display:block;width:100%;height:min(78vh,900px);min-height:520px;border:0;border-radius:10px;background:#111;overflow:hidden&quot; allow=&quot;autoplay" style="display:none;width:100%;height:min(72vh,820px);min-height:390px;border:0;border-radius:10px;background:#111;overflow:hidden" allow="autoplay"></iframe>
                     <canvas id="wesma-film-canvas" width="720" height="1280" style="display:none"></canvas>
                     <input id="wesma-film-audio" type="file" accept="audio/*" style="display:none">
                     <input id="wesma-film-start" type="number" value="0" style="display:none">
@@ -6813,25 +6911,7 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                     <button id="wesma-film-create" type="button" style="display:none"></button>
                     <button id="wesma-film-stop" type="button" style="display:none"></button>
                     <div id="wesma-film-status" class="mt-2 min-h-[14px] text-[9px] text-slate-300" aria-live="polite">Editable cinematic background loaded. Winner details sync from the main score history.</div>
-                </section>                <!-- Full Summary Table -->
-                <div class="space-y-1 text-left pt-1">
-                    <div class="text-[10px] font-bold text-[#5c4033] uppercase flex items-center gap-1">
-                        <i class="fa-solid fa-list-check text-[#8c6239]"></i> ഫൈനൽ സ്കോർ ഷീറ്റ്:
-                    </div>
-                    <div class="overflow-x-auto bg-white rounded-xl border border-[#e6decb] p-1 shadow-2xs">
-                        <table class="w-full text-left border-collapse">
-                            <thead>
-                                <tr class="border-b border-[#e6decb] text-[8px] text-slate-500 uppercase text-center font-bold">
-                                    <th class="py-0.5 px-1 text-left">🏸 ടീം / Team</th>
-                                    <th class="py-0.5 px-1">🏸 PLAY</th>
-                                    <th class="py-0.5 px-1">🏆 WIN</th>
-                                    <th class="py-0.5 px-1">❌ LOSS</th>
-                                </tr>
-                            </thead>
-                            <tbody>${teamsTableHtml}</tbody>
-                        </table>
-                    </div>
-                </div>
+                </section>
             `;
 
             // Film-only snapshot. The source scoring/history objects are read-only here.
@@ -6913,6 +6993,15 @@ window.addEventListener(&#x27;message&#x27;,function(event){
 
         function initWesmaFilmStudio() {
             const filmFrame=document.getElementById('wesma-film-editable-frame');
+            const filmToggle=document.getElementById('wesma-film-open-toggle');
+            if(filmToggle && filmFrame && filmToggle.dataset.bound!=='1'){
+                filmToggle.dataset.bound='1';
+                filmToggle.addEventListener('click',()=>{
+                    const open=filmFrame.style.display!=='none';
+                    filmFrame.style.display=open?'none':'block';
+                    filmToggle.textContent=open?'▶ CINEMATIC FILM — TAP TO OPEN':'▼ CINEMATIC FILM — TAP TO CLOSE';
+                });
+            }
             if(filmFrame && filmFrame.dataset.syncBound!=='1'){
                 filmFrame.dataset.syncBound='1';
                 filmFrame.addEventListener('load',()=>{
