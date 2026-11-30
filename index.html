@@ -1159,6 +1159,12 @@
             line-height:1.1 !important;
         }
 </style>
+<style id="wesma-end-match-animation-removal">
+/* User request: remove the rally animation at the top of the End Match screen only. */
+#finish-match-modal-content .dance-stage-container,
+#finish-match-modal-content .animated-shuttle,
+#finish-match-modal-content .rally-glint{display:none!important;animation:none!important;}
+</style>
 </head>
 <body id="master-body-container" class="min-h-screen flex flex-col justify-between items-center p-2 select-none bg-[#fcfbf9] text-[#2c221e]">
 
@@ -6844,6 +6850,19 @@
 .film-menu .film-row{display:grid;grid-template-columns:1fr 1fr;gap:7px}
 
 &lt;/style&gt;
+&lt;style id=&quot;wesma-film-fix-style&quot;&gt;
+/* Blur only the actual background artwork; keep lightning and winner crisp. */
+.scene{filter:none!important;transform:none!important;background-image:none!important;background-color:transparent!important;overflow:hidden!important;}
+.scene .film-blurred-bg{position:absolute!important;inset:-34px!important;z-index:0!important;pointer-events:none!important;background-repeat:no-repeat!important;background-size:cover!important;background-position:center center!important;filter:blur(22px) brightness(.42) saturate(.72)!important;transform:scale(1.08)!important;}
+.scene&gt;.skyglow,.scene&gt;.rain,.scene&gt;.storm{position:absolute!important;z-index:2!important;}
+.scene&gt;.storm{opacity:1!important;filter:drop-shadow(0 0 18px rgba(255,218,112,.95))!important;}
+.film-eye{top:10px!important;right:10px!important;z-index:60!important;width:auto!important;min-width:116px!important;height:36px!important;padding:0 12px!important;border:1px solid rgba(255,220,130,.95)!important;border-radius:9px!important;display:flex!important;align-items:center!important;justify-content:center!important;background:rgba(4,7,12,.94)!important;color:#ffe6a0!important;font:900 10px Arial,sans-serif!important;letter-spacing:.06em!important;opacity:1!important;box-shadow:0 0 16px rgba(255,195,48,.28)!important;}
+.film-eye:focus,.film-eye:active{opacity:1!important;background:rgba(3,6,11,.98)!important;color:#fff2be!important;}
+.film-menu{top:54px!important;right:8px!important;z-index:65!important;width:min(320px,calc(100% - 16px))!important;max-height:84%!important;}
+.film-menu .film-small{font-size:10px!important;}
+.film-menu button{min-height:38px!important;}
+.film-menu input[type=number]{font-size:16px!important;min-height:38px!important;}
+&lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;&lt;main class=&quot;stage&quot; id=&quot;stage&quot;&gt;
 &lt;div class=&quot;scene&quot;&gt;&lt;div class=&quot;skyglow&quot;&gt;&lt;/div&gt;&lt;div class=&quot;rain&quot; id=&quot;rain&quot;&gt;&lt;/div&gt;&lt;div class=&quot;storm&quot; id=&quot;storm&quot;&gt;&lt;/div&gt;&lt;/div&gt;
@@ -6851,7 +6870,7 @@
 &lt;section class=&quot;winner&quot;&gt;&lt;div class=&quot;blood-sheet&quot; aria-hidden=&quot;true&quot;&gt;&lt;/div&gt;&lt;div class=&quot;winner-label&quot; id=&quot;winnerLabel&quot;&gt;THE CHAMPION&lt;/div&gt;&lt;div class=&quot;name&quot; id=&quot;winnerName&quot;&gt;MUJEEB&lt;/div&gt;&lt;div class=&quot;tagline&quot; id=&quot;winnerTag&quot;&gt;BUILT BY VICTORY&lt;/div&gt;&lt;/section&gt;
 &lt;section class=&quot;details&quot;&gt;&lt;div class=&quot;history&quot; id=&quot;historyLabel&quot;&gt;CHAMPION HISTORY&lt;/div&gt;&lt;div class=&quot;detail-name&quot; id=&quot;historyName&quot;&gt;MUJEEB&lt;/div&gt;&lt;div class=&quot;stats&quot;&gt;&lt;div class=&quot;stat&quot;&gt;&lt;strong id=&quot;wins&quot;&gt;12&lt;/strong&gt;&lt;span id=&quot;winsLabel&quot;&gt;WINS&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;stat&quot;&gt;&lt;strong id=&quot;plays&quot;&gt;18&lt;/strong&gt;&lt;span id=&quot;playsLabel&quot;&gt;PLAYS&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;stat&quot;&gt;&lt;strong id=&quot;losses&quot;&gt;6&lt;/strong&gt;&lt;span id=&quot;lossesLabel&quot;&gt;LOSSES&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;opponent&quot; id=&quot;opponentLabel&quot;&gt;MOST DEFEATED OPPONENT&lt;b id=&quot;opponent&quot;&gt;SHAFEER&lt;/b&gt;&lt;/div&gt;&lt;div class=&quot;badgeTag&quot; id=&quot;specialTag&quot;&gt;UNSTOPPABLE FORCE&lt;/div&gt;&lt;/section&gt;
 &lt;div class=&quot;footer&quot; id=&quot;footerText&quot;&gt;WESMA&lt;/div&gt;
-&lt;button class=&quot;film-eye&quot; id=&quot;filmEye&quot; title=&quot;Film settings&quot; aria-label=&quot;Film settings&quot;&gt;◉&lt;/button&gt;
+&lt;button class=&quot;film-eye&quot; id=&quot;filmEye&quot; title=&quot;Film settings&quot; aria-label=&quot;Film settings&quot;&gt;⚙ DOWNLOAD / MUSIC&lt;/button&gt;
 &lt;div class=&quot;film-menu&quot; id=&quot;filmMenu&quot;&gt;
   &lt;div style=&quot;font-weight:900;letter-spacing:.12em;color:#f3d78b;margin-bottom:8px&quot;&gt;CINEMATIC FILM SETTINGS&lt;/div&gt;
   &lt;button type=&quot;button&quot; id=&quot;filmEditToggle&quot;&gt;EDIT TEXT&lt;/button&gt;
@@ -6900,6 +6919,33 @@ window.addEventListener(&#x27;message&#x27;,function(event){
     const input=document.getElementById(&#x27;field_&#x27;+id); if(input) input.value=String(map[id]);
   });
 });
+&lt;/script&gt;
+&lt;script id=&quot;wesma-film-fix-script&quot;&gt;
+(function(){
+ function setupFilmBackground(){
+   const scene=document.querySelector(&#x27;.scene&#x27;); if(!scene||scene.dataset.bgFixed===&#x27;1&#x27;)return;
+   const cs=getComputedStyle(scene);
+   const layer=document.createElement(&#x27;div&#x27;); layer.className=&#x27;film-blurred-bg&#x27;;
+   layer.style.backgroundImage=cs.backgroundImage;
+   layer.style.backgroundColor=cs.backgroundColor;
+   scene.insertBefore(layer,scene.firstChild);
+   scene.style.setProperty(&#x27;background-image&#x27;,&#x27;none&#x27;,&#x27;important&#x27;);
+   scene.style.setProperty(&#x27;background-color&#x27;,&#x27;transparent&#x27;,&#x27;important&#x27;);
+   scene.dataset.bgFixed=&#x27;1&#x27;;
+ }
+ function setupTools(){
+   setupFilmBackground();
+   const eye=document.getElementById(&#x27;filmEye&#x27;),menu=document.getElementById(&#x27;filmMenu&#x27;);
+   if(eye){eye.textContent=&#x27;⚙ DOWNLOAD / MUSIC&#x27;;eye.setAttribute(&#x27;aria-label&#x27;,&#x27;Open download and music options&#x27;);eye.title=&#x27;Open download and music options&#x27;;}
+   if(menu){menu.style.zIndex=&#x27;65&#x27;;}
+   const choose=document.getElementById(&#x27;filmChooseMusic&#x27;);
+   if(choose){choose.textContent=&#x27;ADD / CHANGE SONG&#x27;;choose.style.display=&#x27;block&#x27;;}
+   const download=document.getElementById(&#x27;filmDownload&#x27;);
+   if(download){download.textContent=&#x27;DOWNLOAD CINEMATIC FILM&#x27;;download.style.display=&#x27;block&#x27;;}
+ }
+ if(document.readyState===&#x27;loading&#x27;)document.addEventListener(&#x27;DOMContentLoaded&#x27;,setupTools,{once:true});else setupTools();
+ window.addEventListener(&#x27;load&#x27;,setupTools,{once:true});
+})();
 &lt;/script&gt;
 &lt;/body&gt;&lt;/html&gt;
 &quot; style=&quot;display:block;width:100%;height:min(78vh,900px);min-height:520px;border:0;border-radius:10px;background:#111;overflow:hidden&quot; allow=&quot;autoplay" style="display:none;width:100%;height:min(72vh,820px);min-height:390px;border:0;border-radius:10px;background:#111;overflow:hidden" allow="autoplay"></iframe>
