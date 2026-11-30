@@ -6425,28 +6425,51 @@
                     </div>
                 </div>
 
-                <!-- Cinematic film export: one user soundtrack, trim the desired portion. -->
+                <!-- Cinematic film export: controls stay separate from the video frame. -->
                 <section id="wesma-film-studio" class="my-3 rounded-xl border border-amber-300/70 bg-slate-950 p-2 text-white shadow-lg">
-                    <div class="text-center text-[11px] font-black tracking-[.18em] text-amber-200">WESMA • CINEMATIC AWARD FILM</div>
-                    <div class="text-center text-[9px] text-slate-300 mb-2">CHAMPIONS ONLY • SLOW-MOTION SMASH • SHUTTLE IMPACT • FEATHER REVEAL</div>
-                    <canvas id="wesma-film-canvas" width="720" height="1280" class="block w-full rounded-lg border border-amber-200/40" style="aspect-ratio:9/16;background:#07131d"></canvas>
-                    <div class="grid grid-cols-2 gap-2 mt-2">
-                        <label class="col-span-2 text-[9px] font-bold text-slate-200">Add your own music file (no built-in music)
-                            <input id="wesma-film-audio" type="file" accept="audio/*" class="block w-full mt-1 rounded bg-white p-1.5 text-[10px] text-slate-900">
-                        </label>
-                        <label class="text-[9px] font-bold text-slate-200">Music start (seconds)
-                            <input id="wesma-film-start" type="number" min="0" step="0.1" value="0" class="w-full rounded bg-white p-1.5 text-[10px] text-slate-900">
-                        </label>
-                        <label class="text-[9px] font-bold text-slate-200">Music end (seconds)
-                            <input id="wesma-film-end" type="number" min="0" step="0.1" value="0" class="w-full rounded bg-white p-1.5 text-[10px] text-slate-900">
-                        </label>
+                    <div class="flex items-center justify-between gap-2 mb-2">
+                        <div class="min-w-0">
+                            <div class="text-[11px] font-black tracking-[.18em] text-amber-200">WESMA • CINEMATIC AWARD FILM</div>
+                            <div class="text-[9px] text-slate-300">CHAMPIONS ONLY • SLOW-MOTION SMASH • SHUTTLE IMPACT • FEATHER REVEAL</div>
+                        </div>
+                        <button id="wesma-film-eye" type="button" aria-expanded="false" aria-controls="wesma-film-options" class="shrink-0 rounded-lg border border-amber-300/60 bg-slate-800 px-3 py-2 text-sm font-black text-amber-200" title="Film options">◉</button>
                     </div>
+                    <div id="wesma-film-options" class="hidden mb-2 rounded-lg border border-slate-700 bg-slate-900 p-2">
+                        <div class="flex flex-wrap gap-2 mb-2">
+                            <button id="wesma-film-reset-song" type="button" class="rounded-lg bg-slate-700 px-3 py-2 text-[10px] font-bold text-white">RESET SONG PORTION</button>
+                            <button id="wesma-film-restart-song" type="button" class="rounded-lg bg-slate-700 px-3 py-2 text-[10px] font-bold text-white">RESTART / PREVIEW</button>
+                        </div>
+                        <label class="block text-[9px] font-bold text-slate-200 mb-2">Video section to use
+                            <select id="wesma-film-video-section" class="mt-1 w-full rounded bg-white p-2 text-[10px] text-slate-900">
+                                <option value="full">Full film</option>
+                                <option value="scene0">Video section 1</option>
+                                <option value="scene1">Video section 2</option>
+                                <option value="scene2">Video section 3</option>
+                                <option value="scene3">Video section 4</option>
+                                <option value="winner">Winner name reveal</option>
+                            </select>
+                        </label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <label class="col-span-2 text-[9px] font-bold text-slate-200">Add your own song
+                                <input id="wesma-film-audio" type="file" accept="audio/*" class="block w-full mt-1 rounded bg-white p-1.5 text-[10px] text-slate-900">
+                            </label>
+                            <label class="text-[9px] font-bold text-slate-200">Song start (seconds)
+                                <input id="wesma-film-start" type="number" min="0" step="0.1" value="0" class="w-full rounded bg-white p-1.5 text-[10px] text-slate-900">
+                            </label>
+                            <label class="text-[9px] font-bold text-slate-200">Song end (seconds)
+                                <input id="wesma-film-end" type="number" min="0" step="0.1" value="0" class="w-full rounded bg-white p-1.5 text-[10px] text-slate-900">
+                            </label>
+                        </div>
+                    </div>
+                    <canvas id="wesma-film-canvas" width="720" height="1280" class="block w-full rounded-lg border border-amber-200/40" style="aspect-ratio:9/16;background:#07131d"></canvas>
                     <div class="flex flex-wrap gap-2 mt-2">
                         <button id="wesma-film-preview" type="button" class="rounded-lg bg-sky-100 px-3 py-2 text-[10px] font-black text-slate-900">▶ PREVIEW FILM</button>
-                        <button id="wesma-film-create" type="button" class="rounded-lg bg-amber-300 px-3 py-2 text-[10px] font-black text-slate-950">● CREATE VIDEO</button>
+                        <button id="wesma-film-create" type="button" class="rounded-lg bg-amber-300 px-3 py-2 text-[10px] font-black text-slate-950">● CREATE / DOWNLOAD VIDEO</button>
+                        <button id="wesma-film-download" type="button" class="rounded-lg bg-slate-700 px-3 py-2 text-[10px] font-black text-white">↓ DOWNLOAD</button>
+                        <button id="wesma-film-share" type="button" class="rounded-lg bg-emerald-700 px-3 py-2 text-[10px] font-black text-white">↗ SHARE VIDEO</button>
                         <button id="wesma-film-stop" type="button" class="rounded-lg bg-rose-700 px-3 py-2 text-[10px] font-black text-white">STOP</button>
                     </div>
-                    <div id="wesma-film-status" class="mt-2 min-h-[14px] text-[9px] text-slate-300" aria-live="polite">Choose music. The same track is synced to connected phones for Preview / Create Video.</div>
+                    <div id="wesma-film-status" class="mt-2 min-h-[14px] text-[9px] text-slate-300" aria-live="polite">Choose your song and video section in the separate options menu.</div>
                 </section>
 
                 <!-- Full Summary Table -->
@@ -6509,6 +6532,7 @@
 
         // Cinematic award film: canvas-rendered, low-glare typography and user-supplied audio only.
         let wesmaFilmAudioBuffer = null, wesmaFilmAudioContext = null, wesmaFilmRecorder = null;
+        let wesmaFilmLastBlob = null;
         let wesmaFilmFrame = 0, wesmaFilmSource = null, wesmaFilmStopFlag = false, wesmaFilmChunks = [];
         let wesmaFilmBg = null;
         const WESMA_CINEMATIC_SCENES = [
@@ -6560,6 +6584,16 @@
             if(preview)preview.addEventListener('click',()=>wesmaFilmRun(false));
             if(create)create.addEventListener('click',()=>wesmaFilmRun(true));
             if(stop)stop.addEventListener('click',wesmaFilmStop);
+            const eye=document.getElementById('wesma-film-eye'),options=document.getElementById('wesma-film-options');
+            if(eye&&options)eye.addEventListener('click',()=>{const open=options.classList.toggle('hidden')===false;eye.setAttribute('aria-expanded',String(open));});
+            const resetSong=document.getElementById('wesma-film-reset-song');
+            if(resetSong)resetSong.addEventListener('click',()=>{const a=document.getElementById('wesma-film-start'),b=document.getElementById('wesma-film-end');if(a)a.value='0';if(b&&wesmaFilmAudioBuffer){b.value=wesmaFilmAudioBuffer.duration.toFixed(1);b.max=b.value;}const st=document.getElementById('wesma-film-status');if(st)st.textContent='Song portion reset to the full track.';});
+            const restartSong=document.getElementById('wesma-film-restart-song');
+            if(restartSong)restartSong.addEventListener('click',()=>wesmaFilmRun(false));
+            const downloadBtn=document.getElementById('wesma-film-download');
+            if(downloadBtn)downloadBtn.addEventListener('click',()=>wesmaFilmDownloadLast());
+            const shareBtn=document.getElementById('wesma-film-share');
+            if(shareBtn)shareBtn.addEventListener('click',()=>wesmaFilmShareLast());
             wesmaFilmAttachSharedMusicListener();
         }
 
@@ -6641,11 +6675,16 @@
         }
 
         function wesmaFilmClip(){
-            if(!wesmaFilmAudioBuffer)throw new Error('Please add your own music file first.');
+            if(!wesmaFilmAudioBuffer)throw new Error('Please add your own song first.');
             const a=Math.max(0,Number(document.getElementById('wesma-film-start').value)||0),b=Math.min(wesmaFilmAudioBuffer.duration,Number(document.getElementById('wesma-film-end').value)||0);
-            if(b<=a+.2)throw new Error('Music end time must be later than its start time.');
-            if(b-a<16)throw new Error('Select at least 16 seconds of music so the full slow-motion champion reveal can finish.');
-            return {start:a,duration:b-a};
+            if(b<=a+.2)throw new Error('Song end time must be later than its start time.');
+            const choice=(document.getElementById('wesma-film-video-section')||{}).value||'full';
+            const segments={full:{start:0,duration:b-a},scene0:{start:0,duration:3.25},scene1:{start:3.25,duration:3.25},scene2:{start:6.5,duration:3.25},scene3:{start:9.75,duration:3.25},winner:{start:13,duration:3}};
+            const seg=segments[choice]||segments.full;
+            const duration=Math.min(b-a,seg.duration);
+            if(duration<.2)throw new Error('Choose a longer song portion for this video section.');
+            if(choice==='full'&&duration<16)throw new Error('Select at least 16 seconds of song for the full film.');
+            return {start:a,duration,videoStart:seg.start};
         }
 
         function wesmaFilmDraw(ctx,elapsed){
@@ -6955,9 +6994,9 @@
                     wesmaFilmRecorder.onstop=()=>{
                         if(!wesmaFilmChunks.length)return;
                         const blob=new Blob(wesmaFilmChunks,{type:wesmaFilmRecorder.mimeType||'video/webm'});
-                        const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='WESMA-Champions-Cinematic-Film.webm';document.body.appendChild(a);a.click();a.remove();
-                        setTimeout(()=>URL.revokeObjectURL(url),30000);
-                        if(status)status.textContent='Champion-only film created with the shared music portion.';
+                        wesmaFilmLastBlob=blob;
+                        wesmaFilmDownloadLast();
+                        if(status)status.textContent='Video created and download started. Use SHARE VIDEO to send the actual video file.';
                         stream.getTracks().forEach(track=>track.stop());
                     };
                     wesmaFilmRecorder.start(250);
@@ -6970,7 +7009,7 @@
                 const tick=now=>{
                     if(wesmaFilmStopFlag)return;
                     const elapsed=Math.min(total,(now-startTime)/1000);
-                    wesmaFilmDraw(ctx,elapsed);
+                    wesmaFilmDraw(ctx,elapsed+(clip.videoStart||0));
                     if(elapsed<total)wesmaFilmFrame=requestAnimationFrame(tick);
                     else{
                         wesmaFilmFrame=0;
@@ -6982,6 +7021,20 @@
                 wesmaFilmFrame=requestAnimationFrame(tick);
             }catch(e){if(status)status.textContent=e.message||String(e);}
         }
+        function wesmaFilmDownloadLast(){
+            if(!wesmaFilmLastBlob){const st=document.getElementById('wesma-film-status');if(st)st.textContent='Create the video first, then download it.';return;}
+            const url=URL.createObjectURL(wesmaFilmLastBlob),a=document.createElement('a');a.href=url;a.download='WESMA-Champions-Cinematic-Film.webm';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+        }
+        async function wesmaFilmShareLast(){
+            const st=document.getElementById('wesma-film-status');
+            if(!wesmaFilmLastBlob){if(st)st.textContent='Create the video first, then share the video file.';return;}
+            try{
+                const file=new File([wesmaFilmLastBlob],'WESMA-Champions-Cinematic-Film.webm',{type:wesmaFilmLastBlob.type||'video/webm'});
+                if(navigator.canShare&&navigator.canShare({files:[file]})&&navigator.share){await navigator.share({files:[file],title:'WESMA Champions Cinematic Film'});if(st)st.textContent='Video shared through your phone’s share menu.';}
+                else {if(st)st.textContent='This browser cannot share a video file directly. The video is downloaded; open WhatsApp and attach it as a video.';wesmaFilmDownloadLast();}
+            }catch(e){if(e&&e.name==='AbortError'){if(st)st.textContent='Share cancelled.';}else if(st)st.textContent='Could not open video sharing: '+(e.message||e);}
+        }
+
         function wesmaFilmStop(){wesmaFilmStopFlag=true;if(wesmaFilmFrame){cancelAnimationFrame(wesmaFilmFrame);wesmaFilmFrame=0;}if(wesmaFilmSource){try{wesmaFilmSource.stop();}catch(e){}wesmaFilmSource=null;}if(wesmaFilmRecorder&&wesmaFilmRecorder.state!=='inactive'){try{wesmaFilmRecorder.stop();}catch(e){}}const status=document.getElementById('wesma-film-status');if(status)status.textContent='Film stopped.';}
 
         function closeFinishMatchModal() {
