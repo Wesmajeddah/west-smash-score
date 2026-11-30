@@ -6445,9 +6445,18 @@
                     </div>
                 </div>
 
-                <!-- Cinematic Film: exact editable background/design from the attached HTML -->
+                <!-- Cinematic Film: embedded editable WESMA film background -->
                 <section id="wesma-film-studio" class="my-3 rounded-xl border border-amber-300/70 bg-slate-950 p-2 text-white shadow-lg">
-                    <div class="text-center text-[11px] font-black tracking-[.18em] text-amber-200">WESMA • CINEMATIC FILM</div>
+                    <div class="flex items-center justify-center gap-2 text-center text-[11px] font-black tracking-[.18em] text-amber-200">
+                        <span>WESMA • CINEMATIC FILM</span>
+                        <div class="relative">
+                            <button id="wesma-film-eye" type="button" aria-label="Cinematic Film options" title="Cinematic Film options" onclick="wesmaFilmToggleMenu()" class="flex h-7 w-7 items-center justify-center rounded-full border border-amber-300/70 bg-amber-500/15 text-amber-100">👁</button>
+                            <div id="wesma-film-eye-menu" class="absolute right-0 top-8 z-50 hidden min-w-[118px] rounded-lg border border-amber-300/50 bg-slate-950 p-1 text-left shadow-xl">
+                                <button type="button" onclick="wesmaFilmEyeAction('edit')" class="block w-full rounded px-3 py-2 text-left text-[10px] font-black text-amber-100 hover:bg-amber-500/20">✎ EDIT</button>
+                                <button type="button" onclick="wesmaFilmEyeAction('reset')" class="block w-full rounded px-3 py-2 text-left text-[10px] font-black text-rose-200 hover:bg-rose-500/20">↻ RESET</button>
+                            </div>
+                        </div>
+                    </div>
                     <iframe id="wesma-film-editable-frame" title="WESMA editable cinematic film" srcdoc="&lt;!DOCTYPE html&gt;
 &lt;html lang=&quot;en&quot;&gt;
 &lt;head&gt;
@@ -6749,7 +6758,7 @@
 .name{
   position:relative!important;display:block!important;width:100%!important;max-width:100%!important;
   font-family:Impact,&#x27;Arial Black&#x27;,&#x27;Franklin Gothic Heavy&#x27;,system-ui,sans-serif!important;
-  font-size:clamp(64px,17vw,154px)!important;font-weight:1000!important;
+  font-size:clamp(72px,19vw,176px)!important;font-weight:1000!important;
   line-height:.88!important;letter-spacing:-.045em!important;text-align:center!important;
   overflow-wrap:anywhere!important;text-transform:uppercase!important;
   color:#b00018!important;background:linear-gradient(180deg,#fff0f0 0%,#ff5361 18%,#c60020 43%,#65000d 70%,#ef102d 100%)!important;
@@ -6783,10 +6792,25 @@
   6%,22%,38%,54%,70%,86%{opacity:.9}
   100%{opacity:0}
 }
-/* Keep existing edit/replay controls and the later history scene functional. */
-.controls,.panel,.playbar,.progress{z-index:25!important}
-@media(max-width:390px){.name{font-size:clamp(54px,16vw,100px)!important;-webkit-text-stroke:2px #ff9aa3!important}}
+/* Film actions are managed by the main Cinematic Film eye menu. */
+.controls,.playbar{display:none!important}.panel{z-index:30!important}.progress{z-index:25!important}
+@media(max-width:390px){.name{font-size:clamp(62px,18vw,118px)!important;-webkit-text-stroke:3px #ff9aa3!important}}
 
+
+/* Rugged blood-red finish: wet crimson sheen and restrained drip silhouettes. */
+.name{
+  text-shadow:0 2px 0 #ffb0b5,0 5px 0 #9d0016,0 9px 0 #4b0009,0 15px 0 #160004,
+  0 22px 26px #000,0 0 28px rgba(255,0,35,.98),0 0 68px rgba(190,0,25,.9)!important;
+  filter:drop-shadow(0 0 9px rgba(255,0,35,.98)) drop-shadow(0 20px 20px #000)!important;
+}
+.name:before{
+  content:&quot;&quot;;position:absolute;left:8%;right:8%;bottom:-.10em;height:.22em;pointer-events:none;
+  background:radial-gradient(ellipse at 12% 0,#d40020 0 3px,transparent 4px),
+    radial-gradient(ellipse at 31% 0,#9b0018 0 4px,transparent 5px),
+    radial-gradient(ellipse at 63% 0,#e00024 0 3px,transparent 4px),
+    radial-gradient(ellipse at 86% 0,#9b0018 0 4px,transparent 5px);
+  opacity:.88;filter:drop-shadow(0 2px 2px #000);
+}
 &lt;/style&gt;
 &lt;/head&gt;
 &lt;body&gt;&lt;main class=&quot;stage&quot; id=&quot;stage&quot;&gt;
@@ -6795,18 +6819,18 @@
 &lt;section class=&quot;winner&quot;&gt;&lt;div class=&quot;blood-sheet&quot; aria-hidden=&quot;true&quot;&gt;&lt;/div&gt;&lt;div class=&quot;winner-label&quot; id=&quot;winnerLabel&quot;&gt;THE CHAMPION&lt;/div&gt;&lt;div class=&quot;name&quot; id=&quot;winnerName&quot;&gt;MUJEEB&lt;/div&gt;&lt;div class=&quot;tagline&quot; id=&quot;winnerTag&quot;&gt;BUILT BY VICTORY&lt;/div&gt;&lt;/section&gt;
 &lt;section class=&quot;details&quot;&gt;&lt;div class=&quot;history&quot; id=&quot;historyLabel&quot;&gt;CHAMPION HISTORY&lt;/div&gt;&lt;div class=&quot;detail-name&quot; id=&quot;historyName&quot;&gt;MUJEEB&lt;/div&gt;&lt;div class=&quot;stats&quot;&gt;&lt;div class=&quot;stat&quot;&gt;&lt;strong id=&quot;wins&quot;&gt;12&lt;/strong&gt;&lt;span id=&quot;winsLabel&quot;&gt;WINS&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;stat&quot;&gt;&lt;strong id=&quot;plays&quot;&gt;18&lt;/strong&gt;&lt;span id=&quot;playsLabel&quot;&gt;PLAYS&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;stat&quot;&gt;&lt;strong id=&quot;losses&quot;&gt;6&lt;/strong&gt;&lt;span id=&quot;lossesLabel&quot;&gt;LOSSES&lt;/span&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;opponent&quot; id=&quot;opponentLabel&quot;&gt;MOST DEFEATED OPPONENT&lt;b id=&quot;opponent&quot;&gt;SHAFEER&lt;/b&gt;&lt;/div&gt;&lt;div class=&quot;badgeTag&quot; id=&quot;specialTag&quot;&gt;UNSTOPPABLE FORCE&lt;/div&gt;&lt;/section&gt;
 &lt;div class=&quot;footer&quot; id=&quot;footerText&quot;&gt;WESMA&lt;/div&gt;
-&lt;div class=&quot;controls&quot;&gt;&lt;button class=&quot;control&quot; id=&quot;editBtn&quot; title=&quot;Edit all text&quot; aria-label=&quot;Edit all text&quot;&gt;✎&lt;/button&gt;&lt;button class=&quot;control&quot; id=&quot;replayBtn&quot; title=&quot;Replay&quot; aria-label=&quot;Replay&quot;&gt;↻&lt;/button&gt;&lt;/div&gt;
+
 &lt;aside class=&quot;panel&quot; id=&quot;editPanel&quot;&gt;&lt;h2&gt;EDIT CINEMATIC TEXT&lt;/h2&gt;&lt;div id=&quot;fields&quot;&gt;&lt;/div&gt;&lt;button id=&quot;applyBtn&quot;&gt;APPLY TEXT&lt;/button&gt;&lt;div class=&quot;hint&quot;&gt;Edits update the actual scene text — no extra overlay. Tap replay to preview the reveal from the beginning.&lt;/div&gt;&lt;/aside&gt;
-&lt;div class=&quot;playbar&quot;&gt;&lt;button id=&quot;pauseBtn&quot;&gt;PAUSE&lt;/button&gt;&lt;button id=&quot;showDetailsBtn&quot;&gt;HISTORY SCENE&lt;/button&gt;&lt;/div&gt;&lt;div class=&quot;progress&quot;&gt;&lt;i id=&quot;progressBar&quot;&gt;&lt;/i&gt;&lt;/div&gt;
+&lt;div class=&quot;progress&quot;&gt;&lt;i id=&quot;progressBar&quot;&gt;&lt;/i&gt;&lt;/div&gt;
 &lt;/main&gt;
 &lt;script&gt;
 const keys=[[&#x27;eyebrow&#x27;,&#x27;Opening small text&#x27;],[&#x27;champTitle&#x27;,&#x27;Opening title (use line break with /)&#x27;],[&#x27;titleSub&#x27;,&#x27;Opening subtitle&#x27;],[&#x27;winnerLabel&#x27;,&#x27;Winner label&#x27;],[&#x27;winnerName&#x27;,&#x27;Champion name&#x27;],[&#x27;winnerTag&#x27;,&#x27;Winner tagline&#x27;],[&#x27;historyLabel&#x27;,&#x27;History heading&#x27;],[&#x27;historyName&#x27;,&#x27;History name&#x27;],[&#x27;wins&#x27;,&#x27;Wins number&#x27;],[&#x27;winsLabel&#x27;,&#x27;Wins label&#x27;],[&#x27;plays&#x27;,&#x27;Plays number&#x27;],[&#x27;playsLabel&#x27;,&#x27;Plays label&#x27;],[&#x27;losses&#x27;,&#x27;Losses number&#x27;],[&#x27;lossesLabel&#x27;,&#x27;Losses label&#x27;],[&#x27;opponentLabel&#x27;,&#x27;Most defeated label&#x27;],[&#x27;opponent&#x27;,&#x27;Opponent name&#x27;],[&#x27;specialTag&#x27;,&#x27;Special champion tag&#x27;],[&#x27;footerText&#x27;,&#x27;Footer text&#x27;]];
 const fields=document.getElementById(&#x27;fields&#x27;);keys.forEach(([id,label])=&gt;{const d=document.createElement(&#x27;div&#x27;);d.className=&#x27;field&#x27;;const l=document.createElement(&#x27;label&#x27;);l.textContent=label;const input=document.createElement(&#x27;input&#x27;);input.id=&#x27;field_&#x27;+id;input.value=document.getElementById(id).innerText.replace(/\n/g,&#x27; / &#x27;);d.append(l,input);fields.append(d)});
-const panel=document.getElementById(&#x27;editPanel&#x27;);document.getElementById(&#x27;editBtn&#x27;).onclick=()=&gt;panel.classList.toggle(&#x27;open&#x27;);
+const panel=document.getElementById(&#x27;editPanel&#x27;);window.wesmaFilmOpenEditor=()=&gt;panel.classList.add(&#x27;open&#x27;);window.wesmaFilmCloseEditor=()=&gt;panel.classList.remove(&#x27;open&#x27;);
 document.getElementById(&#x27;applyBtn&#x27;).onclick=()=&gt;{keys.forEach(([id])=&gt;{let v=document.getElementById(&#x27;field_&#x27;+id).value;document.getElementById(id).innerHTML=id===&#x27;champTitle&#x27;?v.replace(/\s*\/\s*/g,&#x27;&lt;br&gt;&#x27;):v.replace(/&amp;/g,&#x27;&amp;amp;&#x27;).replace(/&lt;/g,&#x27;&amp;lt;&#x27;).replace(/&gt;/g,&#x27;&amp;gt;&#x27;)});panel.classList.remove(&#x27;open&#x27;)};
-let paused=false;document.getElementById(&#x27;pauseBtn&#x27;).onclick=e=&gt;{paused=!paused;document.getAnimations().forEach(a=&gt;a.playState=paused?&#x27;paused&#x27;:&#x27;running&#x27;);e.target.textContent=paused?&#x27;PLAY&#x27;:&#x27;PAUSE&#x27;};
+
 function replay(){panel.classList.remove(&#x27;open&#x27;);document.getAnimations().forEach(a=&gt;{a.cancel();a.play()});document.getElementById(&#x27;progressBar&#x27;).style.animation=&#x27;none&#x27;;void document.getElementById(&#x27;progressBar&#x27;).offsetWidth;document.getElementById(&#x27;progressBar&#x27;).style.animation=&#x27;progress 16s linear forwards&#x27;;document.getElementById(&#x27;rain&#x27;).style.opacity=&#x27;0&#x27;;setTimeout(()=&gt;{document.getElementById(&#x27;rain&#x27;).style.opacity=&#x27;.32&#x27;},5000);setTimeout(()=&gt;{document.getElementById(&#x27;storm&#x27;).classList.remove(&#x27;flash&#x27;);void document.getElementById(&#x27;storm&#x27;).offsetWidth;document.getElementById(&#x27;storm&#x27;).classList.add(&#x27;flash&#x27;)},5000)}
-document.getElementById(&#x27;replayBtn&#x27;).onclick=replay;document.getElementById(&#x27;showDetailsBtn&#x27;).onclick=()=&gt;{document.querySelector(&#x27;.details&#x27;).style.animation=&#x27;detailsIn .8s forwards&#x27;;document.querySelector(&#x27;.details&#x27;).style.opacity=&#x27;1&#x27;};
+window.wesmaFilmReplay=replay;
 setTimeout(()=&gt;{document.getElementById(&#x27;rain&#x27;).style.opacity=&#x27;.32&#x27;;document.getElementById(&#x27;storm&#x27;).classList.add(&#x27;flash&#x27;)},5000);
 &lt;/script&gt;
 &lt;script&gt;
@@ -6816,22 +6840,39 @@ window.addEventListener(&#x27;message&#x27;,function(event){
   const map={eyebrow:d.eyebrow,champTitle:d.champTitle,titleSub:d.titleSub,winnerLabel:d.winnerLabel,
     winnerName:d.winnerName,winnerTag:d.winnerTag,historyLabel:d.historyLabel,historyName:d.historyName,
     wins:d.wins,plays:d.plays,losses:d.losses,opponentLabel:d.opponentLabel,opponent:d.opponent,specialTag:d.specialTag,footerText:d.footerText};
+  window.__wesmaFilmSyncedDefaults={};
   Object.keys(map).forEach(function(id){
     if(map[id]===undefined || map[id]===null) return;
+    window.__wesmaFilmSyncedDefaults[id]=String(map[id]);
     const el=document.getElementById(id); if(el) el.textContent=String(map[id]);
     const input=document.getElementById(&#x27;field_&#x27;+id); if(input) input.value=String(map[id]);
   });
+});
+window.addEventListener(&#x27;message&#x27;,function(event){
+  if(!event.data || event.data.type!==&#x27;WESMA_FILM_ACTION&#x27;) return;
+  const action=event.data.action;
+  if(action===&#x27;edit&#x27; &amp;&amp; window.wesmaFilmOpenEditor) window.wesmaFilmOpenEditor();
+  if(action===&#x27;reset&#x27;){
+    const defaults=window.__wesmaFilmSyncedDefaults||{};
+    Object.keys(defaults).forEach(function(id){
+      const el=document.getElementById(id); if(el) el.textContent=defaults[id];
+      const input=document.getElementById(&#x27;field_&#x27;+id); if(input) input.value=defaults[id];
+    });
+    if(window.wesmaFilmCloseEditor) window.wesmaFilmCloseEditor();
+    if(window.wesmaFilmReplay) window.wesmaFilmReplay();
+  }
+  if(action===&#x27;replay&#x27; &amp;&amp; window.wesmaFilmReplay) window.wesmaFilmReplay();
 });
 &lt;/script&gt;
 &lt;/body&gt;&lt;/html&gt;
 " style="display:block;width:100%;height:min(78vh,900px);min-height:520px;border:0;border-radius:10px;background:#111;overflow:hidden" allow="autoplay"></iframe>
                     <canvas id="wesma-film-canvas" width="720" height="1280" style="display:none"></canvas>
                     <div class="mt-2 rounded-lg border border-amber-400/40 bg-black/70 p-2 space-y-2">
-                        <div class="flex flex-wrap items-center justify-center gap-2">
-                            <button type="button" onclick="document.getElementById('wesma-film-audio').click()" class="rounded-lg border border-amber-300 bg-amber-500/15 px-3 py-2 text-[10px] font-black text-amber-100">♫ ADD SONG</button>
-                            <button id="wesma-film-preview" type="button" class="rounded-lg border border-slate-400 bg-slate-700 px-3 py-2 text-[10px] font-black text-white">▶ PREVIEW</button>
-                            <button id="wesma-film-create" type="button" class="rounded-lg border border-emerald-400 bg-emerald-700 px-3 py-2 text-[10px] font-black text-white">⬇ DOWNLOAD FILM</button>
-                            <button id="wesma-film-stop" type="button" class="rounded-lg border border-rose-400 bg-rose-900/70 px-3 py-2 text-[10px] font-black text-white">■ STOP</button>
+                        <div class="grid grid-cols-4 gap-1.5 items-center">
+                            <button type="button" onclick="document.getElementById('wesma-film-audio').click()" class="min-w-0 whitespace-nowrap rounded-lg border border-amber-300 bg-amber-500/15 px-1 py-2 text-[9px] font-black text-amber-100">♫ ADD SONG</button>
+                            <button id="wesma-film-preview" type="button" class="min-w-0 whitespace-nowrap rounded-lg border border-slate-400 bg-slate-700 px-1 py-2 text-[9px] font-black text-white">▶ PREVIEW</button>
+                            <button id="wesma-film-create" type="button" class="min-w-0 whitespace-nowrap rounded-lg border border-emerald-400 bg-emerald-700 px-1 py-2 text-[9px] font-black text-white">⬇ DOWNLOAD FILM</button>
+                            <button id="wesma-film-stop" type="button" class="min-w-0 whitespace-nowrap rounded-lg border border-rose-400 bg-rose-900/70 px-1 py-2 text-[9px] font-black text-white">■ STOP</button>
                         </div>
                         <div class="grid grid-cols-2 gap-2 text-left">
                             <label class="text-[9px] font-bold text-amber-100">SONG START (seconds)
@@ -7062,12 +7103,24 @@ window.addEventListener(&#x27;message&#x27;,function(event){
             }finally{wesmaSharedMusicUploadInProgress=false;}
         }
 
+        function wesmaFilmToggleMenu(){
+            const menu=document.getElementById('wesma-film-eye-menu');
+            if(menu)menu.classList.toggle('hidden');
+        }
+        function wesmaFilmEyeAction(action){
+            const menu=document.getElementById('wesma-film-eye-menu');
+            if(menu)menu.classList.add('hidden');
+            const frame=document.getElementById('wesma-film-editable-frame');
+            if(frame&&frame.contentWindow)frame.contentWindow.postMessage({type:'WESMA_FILM_ACTION',action},'*');
+        }
         function wesmaFilmClip(){
-            if(!wesmaFilmAudioBuffer)throw new Error('Please add your own music file first.');
-            const a=Math.max(0,Number(document.getElementById('wesma-film-start').value)||0),b=Math.min(wesmaFilmAudioBuffer.duration,Number(document.getElementById('wesma-film-end').value)||0);
+            if(!wesmaFilmAudioBuffer)return null;
+            const a=Math.max(0,Number(document.getElementById('wesma-film-start').value)||0);
+            const rawEnd=Number(document.getElementById('wesma-film-end').value)||wesmaFilmAudioBuffer.duration;
+            const b=Math.min(wesmaFilmAudioBuffer.duration,rawEnd);
             if(b<=a+.2)throw new Error('Music end time must be later than its start time.');
-            if(b-a<16)throw new Error('Select at least 16 seconds of music so the full slow-motion champion reveal can finish.');
-            return {start:a,duration:b-a};
+            if(b-a<16)throw new Error('Select at least 16 seconds of music so the full cinematic film can finish.');
+            return {start:a,duration:16};
         }
 
         function wesmaFilmDraw(ctx,elapsed){
@@ -7350,61 +7403,111 @@ window.addEventListener(&#x27;message&#x27;,function(event){
             const status=document.getElementById('wesma-film-status');
             try{
                 wesmaFilmStop();
+                const frame=document.getElementById('wesma-film-editable-frame');
+                const doc=frame&&frame.contentDocument;
+                const stage=doc&&doc.getElementById('stage');
+                if(!frame||!stage)throw new Error('Cinematic Film is still loading. Please try again.');
+                if(record&&(!canvas.captureStream||!window.MediaRecorder||typeof html2canvas!=='function'))throw new Error('Video capture is unavailable in this browser. Open the HTML in Chrome.');
                 const clip=wesmaFilmClip();
+                let source=null,gain=null,stream=null;
+                if(wesmaFilmAudioBuffer){
+                    const AC=window.AudioContext||window.webkitAudioContext;
+                    if(!AC)throw new Error('Audio is not supported in this browser.');
+                    if(!wesmaFilmAudioContext)wesmaFilmAudioContext=new AC();
+                    await wesmaFilmAudioContext.resume();
+                    source=wesmaFilmAudioContext.createBufferSource();
+                    source.buffer=wesmaFilmAudioBuffer;
+                    gain=wesmaFilmAudioContext.createGain();gain.gain.value=.82;
+                    source.connect(gain);
+                }
                 const canvas=document.getElementById('wesma-film-canvas');
-                await Promise.all(wesmaCinematicImages.map(img=>img.complete&&img.naturalWidth?Promise.resolve():new Promise(resolve=>{
-                    img.addEventListener('load',resolve,{once:true});
-                    img.addEventListener('error',resolve,{once:true});
-                })));
-                if(document.fonts&&document.fonts.load)await document.fonts.load('bold 120px "Great Vibes"');
                 const ctx=canvas.getContext('2d');
-                if(record&&(!canvas.captureStream||!window.MediaRecorder))throw new Error('Video export is not supported in this browser. Try Chrome.');
-                const AC=window.AudioContext||window.webkitAudioContext;
-                if(!AC)throw new Error('Audio is not supported in this browser.');
-                if(!wesmaFilmAudioContext)wesmaFilmAudioContext=new AC();
-                await wesmaFilmAudioContext.resume();
-                const source=wesmaFilmAudioContext.createBufferSource();source.buffer=wesmaFilmAudioBuffer;
-                const gain=wesmaFilmAudioContext.createGain();gain.gain.value=.82;source.connect(gain);
-                let stream=null;
+                const total=16;
+                wesmaFilmStopFlag=false;
+                wesmaFilmDownloadOnStop=!!record;
                 if(record){
-                    const dest=wesmaFilmAudioContext.createMediaStreamDestination();gain.connect(dest);
                     const video=canvas.captureStream(30);
-                    stream=new MediaStream([...video.getVideoTracks(),...dest.stream.getAudioTracks()]);
+                    if(source){
+                        const dest=wesmaFilmAudioContext.createMediaStreamDestination();
+                        gain.connect(dest);
+                        stream=new MediaStream([...video.getVideoTracks(),...dest.stream.getAudioTracks()]);
+                    }else stream=video;
                     const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
                     wesmaFilmChunks=[];
                     wesmaFilmRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
                     wesmaFilmRecorder.ondataavailable=e=>{if(e.data&&e.data.size)wesmaFilmChunks.push(e.data);};
                     wesmaFilmRecorder.onstop=()=>{
-                        if(!wesmaFilmChunks.length)return;
-                        const blob=new Blob(wesmaFilmChunks,{type:wesmaFilmRecorder.mimeType||'video/webm'});
-                        const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='WESMA-Champions-Cinematic-Film.webm';document.body.appendChild(a);a.click();a.remove();
-                        setTimeout(()=>URL.revokeObjectURL(url),30000);
-                        if(status)status.textContent='Champion-only film created with the shared music portion.';
-                        stream.getTracks().forEach(track=>track.stop());
+                        if(wesmaFilmDownloadOnStop&&wesmaFilmChunks.length){
+                            const blob=new Blob(wesmaFilmChunks,{type:wesmaFilmRecorder.mimeType||'video/webm'});
+                            const url=URL.createObjectURL(blob),a=document.createElement('a');
+                            a.href=url;a.download='WESMA-Cinematic-Film.webm';
+                            document.body.appendChild(a);a.click();a.remove();
+                            setTimeout(()=>URL.revokeObjectURL(url),30000);
+                            if(status)status.textContent='Downloaded the exact Cinematic Film shown in the preview.';
+                        }
+                        if(stream)stream.getTracks().forEach(track=>track.stop());
                     };
                     wesmaFilmRecorder.start(250);
-                }else gain.connect(wesmaFilmAudioContext.destination);
-                wesmaFilmSource=source;
-                source.start(0,clip.start,clip.duration);
-                const total=clip.duration,startTime=performance.now();
-                wesmaFilmStopFlag=false;
-                if(status)status.textContent=record?'Creating champion-only cinematic film…':'Playing champion-only cinematic preview…';
-                const tick=now=>{
-                    if(wesmaFilmStopFlag)return;
-                    const elapsed=Math.min(total,(now-startTime)/1000);
-                    wesmaFilmDraw(ctx,elapsed);
-                    if(elapsed<total)wesmaFilmFrame=requestAnimationFrame(tick);
-                    else{
-                        wesmaFilmFrame=0;
-                        try{source.stop();}catch(e){}
-                        if(wesmaFilmRecorder&&wesmaFilmRecorder.state!=='inactive')wesmaFilmRecorder.stop();
-                        else if(status)status.textContent='Preview finished.';
-                    }
-                };
-                wesmaFilmFrame=requestAnimationFrame(tick);
-            }catch(e){if(status)status.textContent=e.message||String(e);}
+                }else if(source)gain.connect(wesmaFilmAudioContext.destination);
+
+                if(frame.contentWindow.wesmaFilmReplay)frame.contentWindow.wesmaFilmReplay();
+                if(source&&clip)source.start(0,clip.start,clip.duration);
+                if(status)status.textContent=record?'Recording the actual Cinematic Film preview…':'Playing the actual Cinematic Film preview…';
+
+                if(!record){
+                    wesmaFilmSource=source;
+                    wesmaFilmFrame=setTimeout(()=>{
+                        if(source){try{source.stop();}catch(e){}}
+                        wesmaFilmSource=null;
+                        if(status)status.textContent='Preview finished.';
+                    },total*1000);
+                    return;
+                }
+
+                const started=performance.now();
+                let nextFrame=0;
+                while(!wesmaFilmStopFlag){
+                    const elapsed=(performance.now()-started)/1000;
+                    if(elapsed>=total)break;
+                    const snapshot=await html2canvas(stage,{
+                        backgroundColor:'#030407',scale:1,useCORS:true,logging:false,
+                        width:stage.clientWidth,height:stage.clientHeight,
+                        windowWidth:stage.clientWidth,windowHeight:stage.clientHeight
+                    });
+                    if(wesmaFilmStopFlag)break;
+                    ctx.clearRect(0,0,canvas.width,canvas.height);
+                    const scale=Math.max(canvas.width/snapshot.width,canvas.height/snapshot.height);
+                    const dw=snapshot.width*scale,dh=snapshot.height*scale;
+                    ctx.drawImage(snapshot,(canvas.width-dw)/2,(canvas.height-dh)/2,dw,dh);
+                    nextFrame+=1000/12;
+                    const wait=Math.max(0,nextFrame-(performance.now()-started));
+                    if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+                }
+                if(source){try{source.stop();}catch(e){}}
+                wesmaFilmSource=null;
+                if(wesmaFilmRecorder&&wesmaFilmRecorder.state!=='inactive')wesmaFilmRecorder.stop();
+                else if(status)status.textContent='Film capture finished.';
+            }catch(e){
+                wesmaFilmDownloadOnStop=false;
+                if(status)status.textContent=e.message||String(e);
+            }
         }
-        function wesmaFilmStop(){wesmaFilmStopFlag=true;if(wesmaFilmFrame){cancelAnimationFrame(wesmaFilmFrame);wesmaFilmFrame=0;}if(wesmaFilmSource){try{wesmaFilmSource.stop();}catch(e){}wesmaFilmSource=null;}if(wesmaFilmRecorder&&wesmaFilmRecorder.state!=='inactive'){try{wesmaFilmRecorder.stop();}catch(e){}}const status=document.getElementById('wesma-film-status');if(status)status.textContent='Film stopped.';}
+        let wesmaFilmDownloadOnStop=false;
+        function wesmaFilmStop(){
+            wesmaFilmStopFlag=true;
+            if(wesmaFilmFrame){clearTimeout(wesmaFilmFrame);cancelAnimationFrame(wesmaFilmFrame);wesmaFilmFrame=0;}
+            if(wesmaFilmSource){try{wesmaFilmSource.stop();}catch(e){}wesmaFilmSource=null;}
+            if(wesmaFilmRecorder&&wesmaFilmRecorder.state!=='inactive'){
+                wesmaFilmDownloadOnStop=false;
+                try{wesmaFilmRecorder.stop();}catch(e){}
+            }
+            const frame=document.getElementById('wesma-film-editable-frame');
+            if(frame&&frame.contentDocument){
+                try{frame.contentDocument.getAnimations().forEach(a=>a.pause());}catch(e){}
+            }
+            const status=document.getElementById('wesma-film-status');
+            if(status)status.textContent='Film stopped.';
+        }
 
         function closeFinishMatchModal() {
             const modal = document.getElementById("finish-match-modal");
