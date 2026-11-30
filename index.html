@@ -6865,9 +6865,17 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                                 <label for="wesma-film-audio" class="cursor-pointer rounded-lg border border-amber-300/50 bg-slate-800 px-3 py-2 text-[10px] font-bold text-amber-100">UPLOAD MUSIC</label>
                                 <input id="wesma-film-audio" type="file" accept="audio/*" class="min-w-0 max-w-full text-[10px] text-slate-300">
                             </div>
+                            <div class="mt-3 rounded-lg border border-slate-700 bg-black/40 p-2">
+                                <div class="mb-2 text-[10px] font-black tracking-wide text-amber-200">VIDEO PORTION — SELECT THE FILM SECTION</div>
+                                <div class="grid grid-cols-2 gap-2">
+                                    <label class="text-[9px] text-slate-300">VIDEO START (SEC)<input id="wesma-film-video-start" type="number" min="0" step="0.1" value="0" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-2 text-[11px] text-white"></label>
+                                    <label class="text-[9px] text-slate-300">VIDEO END (SEC)<input id="wesma-film-video-end" type="number" min="0" step="0.1" value="13" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-2 text-[11px] text-white"></label>
+                                </div>
+                                <div class="mt-2 text-[9px] text-slate-400">Choose the part of the cinematic animation to render. The selected music segment will be matched to this duration.</div>
+                            </div>
                             <div class="mt-2 grid grid-cols-2 gap-2">
-                                <label class="text-[9px] text-slate-400">START TIME (SECONDS)<input id="wesma-film-start" type="number" min="0" step="0.1" value="0" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-2 text-[11px] text-white"></label>
-                                <label class="text-[9px] text-slate-400">END TIME (SECONDS)<input id="wesma-film-end" type="number" min="0" step="0.1" value="0" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-2 text-[11px] text-white"></label>
+                                <label class="text-[9px] text-slate-400">MUSIC START (SECONDS)<input id="wesma-film-start" type="number" min="0" step="0.1" value="0" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-2 text-[11px] text-white"></label>
+                                <label class="text-[9px] text-slate-400">MUSIC END (SECONDS)<input id="wesma-film-end" type="number" min="0" step="0.1" value="0" class="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-2 py-2 text-[11px] text-white"></label>
                             </div>
                             <div class="mt-2 grid grid-cols-3 gap-2">
                                 <button id="wesma-film-preview" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold text-slate-100">PREVIEW</button>
@@ -6875,7 +6883,8 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                                 <button id="wesma-film-stop" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-2 py-2 text-[10px] font-bold text-slate-100">STOP</button>
                             </div>
                             <div id="wesma-film-shared-status" class="mt-2 text-[9px] text-slate-400" aria-live="polite">Choose an audio file to attach your selected music portion to the cinematic film.</div>
-                            <div id="wesma-film-status" class="mt-1 min-h-[14px] text-[9px] text-slate-300" aria-live="polite">Film ready. Upload music, choose start/end, preview, then download.</div>
+                            <a id="wesma-film-download-link" class="mt-2 hidden rounded-lg border border-emerald-400/60 bg-emerald-950 px-3 py-2 text-center text-[10px] font-black text-emerald-200" href="#" download="WESMA-Champions-Cinematic-Film.webm">TAP HERE TO DOWNLOAD VIDEO</a>
+                            <div id="wesma-film-status" class="mt-1 min-h-[14px] text-[9px] text-slate-300" aria-live="polite">Film ready. Select video portion and music portion, preview, then download.</div>
                         </div>
                         <canvas id="wesma-film-canvas" width="720" height="1280" style="display:none"></canvas>
                     </div>
@@ -6982,6 +6991,9 @@ window.addEventListener(&#x27;message&#x27;,function(event){
             const file=document.getElementById('wesma-film-audio');
             const start=document.getElementById('wesma-film-start');
             const end=document.getElementById('wesma-film-end');
+            const videoStart=document.getElementById('wesma-film-video-start');
+            const videoEnd=document.getElementById('wesma-film-video-end');
+            if(videoStart)videoStart.value='0';if(videoEnd)videoEnd.value='13';
             const status=document.getElementById('wesma-film-status');
             const sharedStatus=document.getElementById('wesma-film-shared-status');
             if(!wesmaCinematicImages.length){
@@ -7099,10 +7111,14 @@ window.addEventListener(&#x27;message&#x27;,function(event){
 
         function wesmaFilmClip(){
             if(!wesmaFilmAudioBuffer)throw new Error('Please add your own music file first.');
-            const a=Math.max(0,Number(document.getElementById('wesma-film-start').value)||0),b=Math.min(wesmaFilmAudioBuffer.duration,Number(document.getElementById('wesma-film-end').value)||0);
-            if(b<=a+.2)throw new Error('Music end time must be later than its start time.');
-            if(b-a<16)throw new Error('Select at least 16 seconds of music so the full slow-motion champion reveal can finish.');
-            return {start:a,duration:b-a};
+            const audioStart=Math.max(0,Number(document.getElementById('wesma-film-start').value)||0);
+            const audioEnd=Math.min(wesmaFilmAudioBuffer.duration,Number(document.getElementById('wesma-film-end').value)||0);
+            const videoStart=Math.max(0,Number(document.getElementById('wesma-film-video-start').value)||0);
+            const videoEnd=Math.min(13,Math.max(0,Number(document.getElementById('wesma-film-video-end').value)||0));
+            const duration=videoEnd-videoStart;
+            if(duration<=.2)throw new Error('Video portion end must be later than its start.');
+            if(audioEnd-audioStart<duration)throw new Error('Music portion is shorter than the selected video portion. Extend MUSIC END or shorten VIDEO END.');
+            return {start:audioStart,duration:duration,videoStart:videoStart};
         }
 
         function wesmaFilmDraw(ctx,elapsed){
@@ -7412,9 +7428,10 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                     wesmaFilmRecorder.onstop=()=>{
                         if(!wesmaFilmChunks.length)return;
                         const blob=new Blob(wesmaFilmChunks,{type:wesmaFilmRecorder.mimeType||'video/webm'});
-                        const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='WESMA-Champions-Cinematic-Film.webm';document.body.appendChild(a);a.click();a.remove();
-                        setTimeout(()=>URL.revokeObjectURL(url),30000);
-                        if(status)status.textContent='Champion-only film created with the shared music portion.';
+                        const url=URL.createObjectURL(blob);const link=document.getElementById('wesma-film-download-link');
+                        if(link){link.href=url;link.download='WESMA-Champions-Cinematic-Film.webm';link.classList.remove('hidden');link.textContent='TAP HERE TO DOWNLOAD VIDEO';}
+                        const a=document.createElement('a');a.href=url;a.download='WESMA-Champions-Cinematic-Film.webm';a.style.position='fixed';a.style.left='-10000px';document.body.appendChild(a);a.click();a.remove();
+                        if(status)status.textContent='Video rendered. If it did not download automatically, tap the green DOWNLOAD VIDEO link above.';
                         stream.getTracks().forEach(track=>track.stop());
                     };
                     wesmaFilmRecorder.start(250);
@@ -7427,7 +7444,7 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                 const tick=now=>{
                     if(wesmaFilmStopFlag)return;
                     const elapsed=Math.min(total,(now-startTime)/1000);
-                    wesmaFilmDraw(ctx,elapsed);
+                    wesmaFilmDraw(ctx,elapsed+clip.videoStart);
                     if(elapsed<total)wesmaFilmFrame=requestAnimationFrame(tick);
                     else{
                         wesmaFilmFrame=0;
