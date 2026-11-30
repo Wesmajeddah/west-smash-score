@@ -7026,18 +7026,29 @@ window.addEventListener(&#x27;message&#x27;,function(event){
             const boxToggle=document.getElementById('wesma-film-box-toggle');
             const infoToggle=document.getElementById('wesma-film-info-toggle');
             const options=document.getElementById('wesma-film-options');
-            const sendAction=action=>{const f=document.getElementById('wesma-film-editable-frame');if(f&&f.contentWindow)f.contentWindow.postMessage({type:'WESMA_FILM_ACTION',action},'*');};
+            const sendAction=action=>{
+                if(action==='replay'){syncPortionSafe();wesmaFilmRun(false);return;}
+                if(action==='edit'){const cv=document.getElementById('wesma-film-canvas'),fr=document.getElementById('wesma-film-editable-frame');if(cv)cv.style.display='none';if(fr)fr.style.display='block';}
+                if(action==='pause'){wesmaFilmTogglePause();return;}
+                const f=document.getElementById('wesma-film-editable-frame');
+                if(f&&f.contentWindow)f.contentWindow.postMessage({type:'WESMA_FILM_ACTION',action},'*');
+            };
+            const syncPortionSafe=()=>{const a=document.getElementById('wesma-film-ui-start'),b=document.getElementById('wesma-film-ui-end'),x=document.getElementById('wesma-film-start'),y=document.getElementById('wesma-film-end');if(a&&x)x.value=a.value;if(b&&y)y.value=b.value;};
             if(boxToggle&&boxToggle.dataset.bound!=='1'){
                 boxToggle.dataset.bound='1';
                 boxToggle.addEventListener('click',()=>{boxContent.classList.toggle('hidden');boxToggle.querySelector('span').textContent=boxContent.classList.contains('hidden')?'▼ OPEN':'▲ CLOSE';});
             }
             if(infoToggle&&infoToggle.dataset.bound!=='1'){
                 infoToggle.dataset.bound='1';
-                infoToggle.addEventListener('click',()=>options.classList.toggle('hidden'));
+                infoToggle.addEventListener('click',()=>{
+                    if(boxContent)boxContent.classList.remove('hidden');
+                    const label=boxToggle&&boxToggle.querySelector('span');if(label)label.textContent='▲ CLOSE';
+                    if(options)options.classList.toggle('hidden');
+                });
             }
             const bindAction=(id,action)=>{const el=document.getElementById(id);if(el&&el.dataset.bound!=='1'){el.dataset.bound='1';el.addEventListener('click',()=>sendAction(action));}};
-            bindAction('wesma-film-edit-action','edit');bindAction('wesma-film-replay-action','replay');
-            bindAction('wesma-film-pause-action','pause');bindAction('wesma-film-history-action','history');
+            bindAction('wesma-film-edit-action','edit');
+            bindAction('wesma-film-history-action','history');
             bindAction('wesma-film-reset-action','reset');
             const frame=document.getElementById('wesma-film-editable-frame');
             if(frame){frame.style.height='min(66vh,760px)';frame.style.minHeight='420px';}
@@ -7083,6 +7094,8 @@ window.addEventListener(&#x27;message&#x27;,function(event){
             if(addSong&&addSong.dataset.bound!=='1'){addSong.dataset.bound='1';addSong.addEventListener('click',()=>file.click());}
             const previewVisible=document.getElementById('wesma-film-preview-visible');
             if(previewVisible&&previewVisible.dataset.bound!=='1'){previewVisible.dataset.bound='1';previewVisible.addEventListener('click',()=>{syncPortion();wesmaFilmRun(false);});}
+            const replayAction=document.getElementById('wesma-film-replay-action');
+            if(replayAction&&replayAction.dataset.bound!=='1'){replayAction.dataset.bound='1';replayAction.addEventListener('click',()=>{syncPortion();wesmaFilmRun(false);});}
             const downloadAction=document.getElementById('wesma-film-download-action');
             if(downloadAction&&downloadAction.dataset.bound!=='1'){downloadAction.dataset.bound='1';downloadAction.addEventListener('click',()=>{syncPortion();wesmaFilmShareRequested=false;wesmaFilmRun(true);});}
             const shareAction=document.getElementById('wesma-film-share-action');
@@ -7206,13 +7219,12 @@ window.addEventListener(&#x27;message&#x27;,function(event){
         }
 
         function wesmaFilmClip(){
-            if(!wesmaFilmAudioBuffer)throw new Error('Please add your own music file first.');
+            const requested=Math.max(16,Math.min(60,Number(document.getElementById('wesma-film-video-duration')?.value)||25));
+            if(!wesmaFilmAudioBuffer)return {start:0,duration:requested,silent:true};
             const a=Math.max(0,Number(document.getElementById('wesma-film-start').value)||0),b=Math.min(wesmaFilmAudioBuffer.duration,Number(document.getElementById('wesma-film-end').value)||0);
             if(b<=a+.2)throw new Error('Music end time must be later than its start time.');
-            const requested=Math.max(16,Math.min(60,Number(document.getElementById('wesma-film-video-duration')?.value)||25));
-            if(b<=a+.2)throw new Error('Song end time must be later than its start time.');
             if(b-a<requested)throw new Error('The selected song portion must be at least as long as the chosen video duration.');
-            return {start:a,duration:requested};
+            return {start:a,duration:requested,silent:false};
         }
 
         function wesmaFilmDraw(ctx,elapsed){
@@ -7511,12 +7523,17 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                 })));
                 if(document.fonts&&document.fonts.load)await document.fonts.load('bold 120px "Great Vibes"');
                 const ctx=canvas.getContext('2d');
+                const previewFrame=document.getElementById('wesma-film-editable-frame');
+                if(previewFrame)previewFrame.style.display='none';
+                canvas.style.display='block';canvas.style.width='100%';canvas.style.height='auto';canvas.style.maxHeight='min(78vh,900px)';canvas.style.objectFit='contain';
                 if(record&&(!canvas.captureStream||!window.MediaRecorder))throw new Error('Video export is not supported in this browser. Try Chrome.');
                 const AC=window.AudioContext||window.webkitAudioContext;
                 if(!AC)throw new Error('Audio is not supported in this browser.');
                 if(!wesmaFilmAudioContext)wesmaFilmAudioContext=new AC();
                 await wesmaFilmAudioContext.resume();
-                const source=wesmaFilmAudioContext.createBufferSource();source.buffer=wesmaFilmAudioBuffer;
+                const source=wesmaFilmAudioContext.createBufferSource();
+                if(wesmaFilmAudioBuffer)source.buffer=wesmaFilmAudioBuffer;
+                else source.buffer=wesmaFilmAudioContext.createBuffer(1,Math.ceil(clip.duration*wesmaFilmAudioContext.sampleRate),wesmaFilmAudioContext.sampleRate);
                 const gain=wesmaFilmAudioContext.createGain();gain.gain.value=.82;source.connect(gain);
                 let stream=null;
                 if(record){
@@ -7545,12 +7562,13 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                 }else gain.connect(wesmaFilmAudioContext.destination);
                 wesmaFilmSource=source;
                 source.start(0,clip.start,clip.duration);
-                const total=clip.duration,startTime=performance.now();
-                wesmaFilmStopFlag=false;
+                const total=clip.duration;
+                wesmaFilmStopFlag=false;wesmaFilmPaused=false;wesmaFilmRunStartedAt=wesmaFilmAudioContext.currentTime;wesmaFilmPausedAt=0;
                 if(status)status.textContent=record?'Creating champion-only cinematic film…':'Playing champion-only cinematic preview…';
                 const tick=now=>{
                     if(wesmaFilmStopFlag)return;
-                    const elapsed=Math.min(total,(now-startTime)/1000);
+                    if(wesmaFilmPaused){wesmaFilmFrame=requestAnimationFrame(tick);return;}
+                    const elapsed=Math.min(total,Math.max(0,wesmaFilmAudioContext.currentTime-wesmaFilmRunStartedAt));
                     wesmaFilmDraw(ctx,elapsed);
                     if(elapsed<total)wesmaFilmFrame=requestAnimationFrame(tick);
                     else{
@@ -7563,7 +7581,13 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                 wesmaFilmFrame=requestAnimationFrame(tick);
             }catch(e){if(status)status.textContent=e.message||String(e);}
         }
-        function wesmaFilmStop(){wesmaFilmStopFlag=true;if(wesmaFilmFrame){cancelAnimationFrame(wesmaFilmFrame);wesmaFilmFrame=0;}if(wesmaFilmSource){try{wesmaFilmSource.stop();}catch(e){}wesmaFilmSource=null;}if(wesmaFilmRecorder&&wesmaFilmRecorder.state!=='inactive'){try{wesmaFilmRecorder.stop();}catch(e){}}const status=document.getElementById('wesma-film-status');if(status)status.textContent='Film stopped.';}
+        async function wesmaFilmTogglePause(){
+            if(!wesmaFilmAudioContext||!wesmaFilmSource){const s=document.getElementById('wesma-film-status');if(s)s.textContent='Start Preview Film first, then Pause or Resume.';return;}
+            const pauseBtn=document.getElementById('wesma-film-pause-action');
+            if(!wesmaFilmPaused){wesmaFilmPaused=true;await wesmaFilmAudioContext.suspend();if(pauseBtn)pauseBtn.textContent='RESUME';}
+            else{await wesmaFilmAudioContext.resume();wesmaFilmPaused=false;if(pauseBtn)pauseBtn.textContent='PAUSE';}
+        }
+        function wesmaFilmStop(){wesmaFilmPaused=false;const pb=document.getElementById('wesma-film-pause-action');if(pb)pb.textContent='PAUSE';wesmaFilmStopFlag=true;if(wesmaFilmFrame){cancelAnimationFrame(wesmaFilmFrame);wesmaFilmFrame=0;}if(wesmaFilmSource){try{wesmaFilmSource.stop();}catch(e){}wesmaFilmSource=null;}if(wesmaFilmRecorder&&wesmaFilmRecorder.state!=='inactive'){try{wesmaFilmRecorder.stop();}catch(e){}}const status=document.getElementById('wesma-film-status');if(status)status.textContent='Film stopped.';}
 
         function closeFinishMatchModal() {
             const modal = document.getElementById("finish-match-modal");
