@@ -6727,16 +6727,18 @@
 
 
 
-/* FINAL REQUESTED UPDATE ONLY: dark blurred backdrop + massive crimson lightning winner reveal */
+/* BACKGROUND-ONLY BLUR: keep all foreground text crisp and readable. */
 .stage{background:#020204!important}
 .scene{
-  filter:blur(9px) brightness(.20) saturate(.55)!important;
-  transform:scale(1.055)!important;
+  filter:blur(18px) brightness(.48) saturate(.90)!important;
+  transform:scale(1.10)!important;
+  transform-origin:center center!important;
   transition:filter 1.2s ease!important;
+  will-change:filter,transform;
 }
 .stage::after{
   content:&quot;&quot;;position:absolute;inset:0;z-index:2;pointer-events:none;
-  background:radial-gradient(ellipse at 50% 48%,rgba(15,0,3,.28),rgba(0,0,0,.94) 78%);
+  background:radial-gradient(ellipse at 50% 48%,rgba(15,0,3,.10),rgba(0,0,0,.56) 82%);
   animation:wesmaLightsOut 1.4s 5.45s both;
 }
 @keyframes wesmaLightsOut{0%{opacity:0}100%{opacity:1}}
@@ -7407,7 +7409,8 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                 const doc=frame&&frame.contentDocument;
                 const stage=doc&&doc.getElementById('stage');
                 if(!frame||!stage)throw new Error('Cinematic Film is still loading. Please try again.');
-                if(record&&(!canvas.captureStream||!window.MediaRecorder||typeof html2canvas!=='function'))throw new Error('Video capture is unavailable in this browser. Open the HTML in Chrome.');
+                const canvas=document.getElementById('wesma-film-canvas');
+                if(record&&(!canvas||typeof canvas.captureStream!=='function'||!window.MediaRecorder||typeof html2canvas!=='function'))throw new Error('Video download is unavailable in this browser. Please open this HTML in the latest Chrome browser.');
                 const clip=wesmaFilmClip();
                 let source=null,gain=null,stream=null;
                 if(wesmaFilmAudioBuffer){
@@ -7420,7 +7423,6 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                     gain=wesmaFilmAudioContext.createGain();gain.gain.value=.82;
                     source.connect(gain);
                 }
-                const canvas=document.getElementById('wesma-film-canvas');
                 const ctx=canvas.getContext('2d');
                 const total=16;
                 wesmaFilmStopFlag=false;
@@ -7440,9 +7442,11 @@ window.addEventListener(&#x27;message&#x27;,function(event){
                         if(wesmaFilmDownloadOnStop&&wesmaFilmChunks.length){
                             const blob=new Blob(wesmaFilmChunks,{type:wesmaFilmRecorder.mimeType||'video/webm'});
                             const url=URL.createObjectURL(blob),a=document.createElement('a');
-                            a.href=url;a.download='WESMA-Cinematic-Film.webm';
-                            document.body.appendChild(a);a.click();a.remove();
-                            setTimeout(()=>URL.revokeObjectURL(url),30000);
+                            a.href=url;a.download='WESMA-Cinematic-Film.webm';a.rel='noopener';
+                            a.style.position='fixed';a.style.left='-9999px';
+                            document.body.appendChild(a);
+                            a.click();
+                            setTimeout(()=>{a.remove();URL.revokeObjectURL(url);},120000);
                             if(status)status.textContent='Downloaded the exact Cinematic Film shown in the preview.';
                         }
                         if(stream)stream.getTracks().forEach(track=>track.stop());
