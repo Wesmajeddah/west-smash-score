@@ -1220,6 +1220,53 @@
         }
 
 </style>
+
+<style id="wesma-final-champions-readable">
+#finish-match-modal-content .wesma-champions-box{
+  position:relative!important;isolation:isolate!important;overflow:hidden!important;
+  background:
+    radial-gradient(ellipse at 50% -8%,rgba(255,214,116,.28),transparent 48%),
+    radial-gradient(ellipse at 0% 100%,rgba(139,22,29,.25),transparent 42%),
+    linear-gradient(145deg,#080d16 0%,#142338 48%,#090d15 100%)!important;
+  border:2px solid #cda85b!important;border-radius:16px!important;
+  box-shadow:0 0 0 1px rgba(255,226,158,.22),0 12px 32px rgba(0,0,0,.48),inset 0 0 28px rgba(0,0,0,.42)!important;
+  padding:18px 14px 22px!important;color:#fff!important;
+}
+#finish-match-modal-content .wesma-champions-box::before{
+  content:""!important;position:absolute!important;inset:0!important;z-index:0!important;pointer-events:none!important;
+  background:linear-gradient(115deg,transparent 0%,rgba(255,255,255,.035) 42%,rgba(255,221,150,.13) 50%,rgba(255,255,255,.025) 56%,transparent 100%),
+  repeating-linear-gradient(0deg,transparent 0 34px,rgba(255,255,255,.018) 35px 36px)!important;
+  animation:none!important;transform:none!important;
+}
+#finish-match-modal-content .wesma-champions-box::after{content:none!important;animation:none!important}
+#finish-match-modal-content .wesma-champions-box>*{position:relative!important;z-index:1!important}
+#finish-match-modal-content .wesma-champions-title{
+  display:block!important;font-family:Arial,sans-serif!important;font-size:clamp(14px,3.8vw,19px)!important;
+  line-height:1.3!important;font-weight:900!important;letter-spacing:.22em!important;text-transform:uppercase!important;
+  color:#f7dfaa!important;-webkit-text-fill-color:#f7dfaa!important;background:none!important;
+  text-shadow:0 2px 4px #000,0 0 12px rgba(255,205,100,.35)!important;animation:none!important;
+}
+#finish-match-modal-content .wesma-champions-name{
+  display:flex!important;align-items:center!important;justify-content:center!important;gap:9px!important;
+  margin:9px auto 5px!important;font-family:Impact,"Arial Black",Arial,sans-serif!important;
+  font-size:clamp(22px,6.2vw,38px)!important;line-height:1.08!important;font-weight:1000!important;
+  letter-spacing:.015em!important;text-align:center!important;color:#fff4cf!important;
+  background:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;
+  -webkit-text-fill-color:#fff4cf!important;text-shadow:0 2px 0 #6f4714,0 4px 12px rgba(0,0,0,.95),0 0 16px rgba(246,203,112,.24)!important;
+  animation:none!important;overflow-wrap:anywhere!important;word-break:normal!important;
+}
+#finish-match-modal-content .wesma-champions-name-text{min-width:0!important;max-width:100%!important;overflow-wrap:anywhere!important;flex:0 1 auto!important}
+#finish-match-modal-content .wesma-champions-line{width:clamp(12px,5vw,34px)!important;flex:0 0 clamp(12px,5vw,34px)!important;height:2px!important;background:linear-gradient(90deg,transparent,#e5c477,#fff0bd,#e5c477,transparent)!important;box-shadow:0 0 6px rgba(244,211,109,.42)!important;animation:none!important}
+#finish-match-modal-content .wesma-champions-wins{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  margin-top:8px!important;padding:7px 16px!important;border:1px solid #d9b96d!important;border-radius:999px!important;
+  background:linear-gradient(180deg,#6d4b18,#3b2910)!important;color:#fff1c3!important;
+  -webkit-text-fill-color:#fff1c3!important;font-family:Arial,sans-serif!important;font-size:13px!important;
+  line-height:1.25!important;font-weight:900!important;letter-spacing:.08em!important;
+  text-shadow:0 1px 2px #000!important;box-shadow:0 4px 14px rgba(0,0,0,.34)!important;animation:none!important;
+}
+#finish-match-modal-content .wesma-champions-box :is(span,div,p,small){overflow-wrap:anywhere!important}
+</style>
 </head>
 <body id="master-body-container" class="min-h-screen flex flex-col justify-between items-center p-2 select-none bg-[#fcfbf9] text-[#2c221e]">
 
@@ -6584,14 +6631,14 @@
                                     <label class="text-[9px] text-slate-200">Most defeated opponent <input id="wesma-film-edit-opponent" type="text" class="w-full rounded bg-white p-1 text-slate-900"></label>
                                 </div>
                                 <button id="wesma-film-apply-edit" type="button" class="rounded-lg bg-amber-200 px-3 py-1.5 text-[9px] font-black text-slate-950">APPLY TEXT EDITS</button>
-                                <div class="text-[9px] font-black tracking-wider text-amber-200 pt-1">BACKGROUND SCENE DURATION (SECONDS)</div>
+                                <div class="text-[9px] font-black tracking-wider text-amber-200 pt-1">CINEMATIC SECTION DURATION (SECONDS)</div>
                                 <div class="grid grid-cols-2 gap-2">
-                                    <label class="text-[9px] text-slate-200">Scene 1 <input data-wesma-scene-duration="0" type="number" min="1.5" max="12" step="0.25" value="3.25" class="w-full rounded bg-white p-1 text-slate-900"></label>
-                                    <label class="text-[9px] text-slate-200">Scene 2 <input data-wesma-scene-duration="1" type="number" min="1.5" max="12" step="0.25" value="3.25" class="w-full rounded bg-white p-1 text-slate-900"></label>
-                                    <label class="text-[9px] text-slate-200">Scene 3 <input data-wesma-scene-duration="2" type="number" min="1.5" max="12" step="0.25" value="3.25" class="w-full rounded bg-white p-1 text-slate-900"></label>
-                                    <label class="text-[9px] text-slate-200">Scene 4 <input data-wesma-scene-duration="3" type="number" min="1.5" max="12" step="0.25" value="3.25" class="w-full rounded bg-white p-1 text-slate-900"></label>
+                                    <label class="text-[9px] text-slate-200">Opening title <input data-wesma-scene-duration="0" type="number" min="1.5" max="12" step="0.25" value="5.4" class="w-full rounded bg-white p-1 text-slate-900"></label>
+                                    <label class="text-[9px] text-slate-200">Winner reveal <input data-wesma-scene-duration="1" type="number" min="1.5" max="12" step="0.25" value="4.45" class="w-full rounded bg-white p-1 text-slate-900"></label>
+                                    <label class="text-[9px] text-slate-200">Winner hold <input data-wesma-scene-duration="2" type="number" min="1.5" max="12" step="0.25" value="4.45" class="w-full rounded bg-white p-1 text-slate-900"></label>
+                                    <label class="text-[9px] text-slate-200">History ranking <input data-wesma-scene-duration="3" type="number" min="1.5" max="12" step="0.25" value="2.0" class="w-full rounded bg-white p-1 text-slate-900"></label>
                                 </div>
-                                <label class="flex items-center gap-2 text-[9px] font-bold text-slate-200"><input id="wesma-film-blur" type="checkbox" checked> Background blur effect</label>
+                                <div class="text-[9px] font-bold text-amber-200">ATTACHED REFERENCE BACKGROUND • ORIGINAL FORMAT • NO BLUR / NO INSET FRAME</div>
                             </div>
                             <div class="flex flex-wrap gap-2">
                                 <button id="wesma-film-preview" type="button" class="rounded-lg bg-sky-100 px-3 py-2 text-[10px] font-black text-slate-900">▶ PREVIEW</button>
@@ -6673,7 +6720,7 @@
         let wesmaFilmBg = null;
         let wesmaFilmLastBlob = null;
         let wesmaFilmPaused = false, wesmaFilmPauseStarted = 0, wesmaFilmPausedTotal = 0;
-        let wesmaFilmSceneDurations = [3.25,3.25,3.25,3.25];
+        let wesmaFilmSceneDurations = [5.4,4.45,4.45,2.0];
         let wesmaFilmBlurEnabled = true;
         window.wesmaFilmTextOverrides = {};
         const WESMA_CINEMATIC_SCENES = [
@@ -6746,8 +6793,8 @@
             if(reset)reset.addEventListener('click',()=>{
                 wesmaFilmStop();wesmaFilmAudioBuffer=null;wesmaFilmLastBlob=null;window.wesmaFilmTextOverrides={};
                 if(file)file.value='';if(start)start.value='0';if(end){end.value='0';end.max='0';}
-                wesmaFilmSceneDurations=[3.25,3.25,3.25,3.25];
-                document.querySelectorAll('[data-wesma-scene-duration]').forEach(input=>input.value='3.25');
+                wesmaFilmSceneDurations=[5.4,4.45,4.45,2.0];
+                document.querySelectorAll('[data-wesma-scene-duration]').forEach(input=>input.value=String([5.4,4.45,4.45,2.0][Number(input.dataset.wesmaSceneDuration)]||2));
                 const blur=document.getElementById('wesma-film-blur');if(blur){blur.checked=true;wesmaFilmBlurEnabled=true;}
                 const first=window.wesmaFilmRankings&&window.wesmaFilmRankings.first&&window.wesmaFilmRankings.first[0]||{};
                 const editName=document.getElementById('wesma-film-edit-name'),editTagline=document.getElementById('wesma-film-edit-tagline');
@@ -6866,7 +6913,7 @@
             if(!wesmaFilmAudioBuffer)throw new Error('Please add your own music file first.');
             const a=Math.max(0,Number(document.getElementById('wesma-film-start').value)||0),b=Math.min(wesmaFilmAudioBuffer.duration,Number(document.getElementById('wesma-film-end').value)||0);
             if(b<=a+.2)throw new Error('Music end time must be later than its start time.');
-            const required=wesmaFilmSceneDurations.reduce((sum,value)=>sum+Number(value||3.25),0)+5;if(b-a<required)throw new Error('Select at least '+required.toFixed(1)+' seconds of music for the selected scene durations and champion reveal.');
+            const required=wesmaFilmSceneDurations.reduce((sum,value)=>sum+Number(value||0),0);if(b-a<required)throw new Error('Select at least '+required.toFixed(1)+' seconds of music for the selected cinematic sections.');
             return {start:a,duration:b-a};
         }
 
@@ -6874,310 +6921,146 @@
             const W=720,H=1280;
             const sets=window.wesmaFilmRankings||{first:[]};
             const overrides=window.wesmaFilmTextOverrides||{};
-            const winners=(sets.first||[]).map((t,i)=>String(i===0&&overrides.name?overrides.name:(t.name||'')).trim()).filter(Boolean);
-            const rawNames=winners.length?winners:['CHAMPIONS'];
+            const lead=sets.first&&sets.first.length?{...sets.first[0],...overrides}:overrides;
             const t=Math.max(0,Number(elapsed)||0);
-            const sceneCount=4,sceneDurations=wesmaFilmSceneDurations,sceneEnd=sceneDurations.reduce((sum,value)=>sum+Number(value||3.25),0);
+            const d=(Array.isArray(wesmaFilmSceneDurations)?wesmaFilmSceneDurations:[5.4,4.45,4.45,2]).map(v=>Math.max(1.5,Number(v)||1.5));
+            const titleEnd=d[0],winnerEnd=titleEnd+d[1]+d[2],totalEnd=winnerEnd+d[3];
             ctx.clearRect(0,0,W,H);
 
-            const drawScene=(index,alpha=1,zoom=1)=>{
-                const img=wesmaCinematicImages[index];
-                if(!img||!img.complete||!img.naturalWidth){
-                    const g=ctx.createLinearGradient(0,0,W,H);
-                    g.addColorStop(0,'#06182b');g.addColorStop(1,'#07101c');
-                    ctx.save();ctx.globalAlpha=alpha;ctx.fillStyle=g;ctx.fillRect(0,0,W,H);ctx.restore();
-                    return;
-                }
-                const iw=img.naturalWidth,ih=img.naturalHeight;
-                ctx.save();ctx.globalAlpha=alpha;
-                // Cinematic blurred fill keeps the entire original photograph visible in front.
-                const cover=Math.max(W/iw,H/ih)*1.08,bw=iw*cover,bh=ih*cover;
-                ctx.save();ctx.filter=(wesmaFilmBlurEnabled?'blur(26px) ':'')+'brightness(.42) saturate(1.12)';
-                ctx.drawImage(img,(W-bw)/2,(H-bh)/2,bw,bh);ctx.restore();
-                ctx.fillStyle='rgba(2,10,22,.24)';ctx.fillRect(0,0,W,H);
-                const contain=Math.min((W-28)/iw,(H-34)/ih)*zoom;
-                const dw=iw*contain,dh=ih*contain;
-                ctx.shadowColor='rgba(0,0,0,.55)';ctx.shadowBlur=22;
-                ctx.drawImage(img,(W-dw)/2,(H-dh)/2,dw,dh);
-                ctx.shadowBlur=0;
-                const vignette=ctx.createRadialGradient(W/2,H/2,H*.22,W/2,H/2,H*.78);
-                vignette.addColorStop(0,'rgba(0,0,0,0)');
-                vignette.addColorStop(1,'rgba(0,0,0,.30)');
-                ctx.fillStyle=vignette;ctx.fillRect(0,0,W,H);
-                ctx.restore();
+            // Use the exact portrait background supplied in the attached editable HTML.
+            // Its aspect ratio matches this 720x1280 film canvas, so it is drawn edge-to-edge
+            // without the previous blurred duplicate, inset frame, or crop/letterbox treatment.
+            const bg=wesmaCinematicImages&&wesmaCinematicImages[0];
+            if(bg&&bg.complete&&bg.naturalWidth){
+                const scale=Math.max(W/bg.naturalWidth,H/bg.naturalHeight);
+                const bw=bg.naturalWidth*scale,bh=bg.naturalHeight*scale;
+                ctx.drawImage(bg,(W-bw)/2,(H-bh)/2,bw,bh);
+            }else{
+                const g=ctx.createLinearGradient(0,0,W,H);g.addColorStop(0,'#080b12');g.addColorStop(1,'#180b09');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+            }
+            // Match the reference HTML's subtle dark wash; keep the artwork visible.
+            const wash=ctx.createLinearGradient(0,0,0,H);
+            wash.addColorStop(0,'rgba(5,8,14,.18)');wash.addColorStop(.45,'rgba(5,8,14,.08)');wash.addColorStop(1,'rgba(5,8,14,.35)');
+            ctx.fillStyle=wash;ctx.fillRect(0,0,W,H);
+
+            const fadeIn=(v)=>Math.max(0,Math.min(1,v));
+            const goldText=(text,x,y,size,opts={})=>{
+                ctx.save();ctx.textAlign=opts.align||'center';ctx.textBaseline='middle';
+                ctx.font=`${opts.weight||900} ${size}px ${opts.font||'Arial, sans-serif'}`;
+                ctx.shadowColor=opts.shadow||'rgba(0,0,0,.95)';ctx.shadowBlur=opts.blur==null?14:opts.blur;
+                const grad=ctx.createLinearGradient(0,y-size*.65,0,y+size*.65);
+                grad.addColorStop(0,opts.light||'#fff8dc');grad.addColorStop(.28,opts.gold||'#f3d17a');grad.addColorStop(.58,opts.mid||'#b77b22');grad.addColorStop(1,opts.dark||'#fff0b2');
+                ctx.fillStyle=grad;ctx.fillText(String(text||''),x,y,opts.maxWidth||660);ctx.restore();
+            };
+            const fitName=(name,maxSize,maxWidth)=>{
+                let size=maxSize;ctx.font=`1000 ${size}px Impact, 'Arial Black', Arial, sans-serif`;
+                while(ctx.measureText(name).width>maxWidth&&size>34){size-=2;ctx.font=`1000 ${size}px Impact, 'Arial Black', Arial, sans-serif`;}
+                return size;
             };
 
-            // Four supplied animated badminton scenes play in the exact upload order.
-            if(t<sceneEnd){
-                let index=0,sceneStart=0;while(index<sceneCount-1&&t>=sceneStart+sceneDurations[index]){sceneStart+=sceneDurations[index];index++;}
-                const local=Math.max(0,Math.min(1,(t-sceneStart)/Math.max(1.5,Number(sceneDurations[index])||3.25)));
-                const zoom=1.015+Math.min(1,local)*.035;
-                drawScene(index,1,zoom);
-                if(index>0&&local<.16){
-                    const fade=1-local/.16;
-                    drawScene(index-1,fade,1.045);
-                }
-                // Subtle cinematic light sweep; no detail is painted over the players.
-                ctx.save();
-                const sweep=(t*95)%(W+260)-130;
-                const beam=ctx.createLinearGradient(sweep-100,0,sweep+100,0);
-                beam.addColorStop(0,'rgba(255,255,255,0)');
-                beam.addColorStop(.5,'rgba(160,210,255,.10)');
-                beam.addColorStop(1,'rgba(255,255,255,0)');
-                ctx.fillStyle=beam;ctx.fillRect(0,0,W,H);ctx.restore();
+            // PHASE 1 — Opening title, positioned and styled like the supplied .title section.
+            if(t<titleEnd){
+                const p=fadeIn(t/Math.min(1.2,titleEnd));
+                ctx.save();ctx.globalAlpha=p;
+                ctx.font='700 16px Arial, sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillStyle='#fff0b6';ctx.shadowColor='#000';ctx.shadowBlur=12;
+                ctx.fillText('WESMA',W/2,H*.145);
+                const title='CHAMPIONS';
+                const size= Math.min(68,Math.floor(W*.095));
+                ctx.font=`900 ${size}px Georgia, 'Times New Roman', serif`;
+                const titleGrad=ctx.createLinearGradient(0,H*.17,0,H*.27);
+                titleGrad.addColorStop(0,'#fff8db');titleGrad.addColorStop(.36,'#d5a94e');titleGrad.addColorStop(.58,'#fff0a7');titleGrad.addColorStop(.82,'#8d5d19');titleGrad.addColorStop(1,'#ffe9a1');
+                ctx.fillStyle=titleGrad;ctx.shadowColor='rgba(0,0,0,.98)';ctx.shadowBlur=18;ctx.fillText(title,W/2,H*.205,660);
+                ctx.font='700 13px Arial, sans-serif';ctx.fillStyle='#fff0ce';ctx.shadowBlur=10;ctx.fillText('A LEGACY FORGED IN VICTORY',W/2,H*.255,640);
+                ctx.restore();
+                // A restrained warm glint, matching the lighting already in the reference art.
+                ctx.save();ctx.globalAlpha=.16+.12*Math.sin(t*2.2);const beam=ctx.createLinearGradient((t*130)%(W+180)-90,0,(t*130)%(W+180)+90,0);beam.addColorStop(0,'rgba(255,255,255,0)');beam.addColorStop(.5,'rgba(255,235,175,.65)');beam.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=beam;ctx.fillRect(0,0,W,H*.48);ctx.restore();
                 return;
             }
 
-            /*
-             * CHAMPION NAME INTRO — styled from the attached reference:
-             * black cinema backdrop, oversized antique-gold serif lettering,
-             * deep 3-D extrusion, bevel highlights, warm metallic sweep and
-             * a subtle floor reflection. Only the champion-intro presentation
-             * is changed; ranking/match data and the four preceding scenes stay intact.
-             */
-            const reveal=Math.min(1,Math.max(0,(t-sceneEnd)/4.2));
-            const localReveal=t-sceneEnd;
-
-            ctx.save();
-            ctx.fillStyle='#000';
-            ctx.fillRect(0,0,W,H);
-
-            // Very subtle warm atmospheric glow behind the lettering.
-            const aura=ctx.createRadialGradient(W/2,H*.45,20,W/2,H*.45,470);
-            aura.addColorStop(0,'rgba(255,193,78,.075)');
-            aura.addColorStop(.42,'rgba(145,86,20,.035)');
-            aura.addColorStop(1,'rgba(0,0,0,0)');
-            ctx.fillStyle=aura;
-            ctx.fillRect(0,0,W,H);
-
-            // Slow metallic dust / micro-sparks.
-            for(let i=0;i<46;i++){
-                const px=(i*97+Math.sin(t*.34+i*1.7)*34)%W;
-                const py=(i*61+t*(7+(i%5)*2.2))%H;
-                const pa=(.12+.32*Math.abs(Math.sin(t*1.1+i)))*reveal;
-                ctx.globalAlpha=pa;
-                ctx.fillStyle=i%4===0?'#fff0bd':'#d8a746';
-                ctx.beginPath();
-                ctx.arc(px,py,.7+(i%3)*.35,0,Math.PI*2);
-                ctx.fill();
-            }
-            ctx.globalAlpha=1;
-
-            // Build display lines: one champion per line, while a single
-            // two-word champion name is split into the same two-line rhythm
-            // as the supplied reference artwork.
-            let displayNames=[];
-            if(rawNames.length===1){
-                const single=rawNames[0];
-                const parts=single.split(/\s+/).filter(Boolean);
-                if(parts.length===2) displayNames=[parts[0],parts[1]];
-                else displayNames=[single];
-            }else{
-                displayNames=rawNames.slice(0,4);
-            }
-
-            const lineGap=displayNames.length<=2?196:(displayNames.length===3?158:128);
-            const maxNameLength=Math.max(...displayNames.map(n=>n.length),1);
-            let baseSize=displayNames.length<=2
-                ? Math.min(132,Math.floor(620/Math.max(1,maxNameLength*.50)))
-                : Math.min(108,Math.floor(620/Math.max(1,maxNameLength*.50)));
-            baseSize=Math.max(52,baseSize);
-
-            const totalHeight=(displayNames.length-1)*lineGap;
-            const centerY=H*.47;
-
-            // Elegant thin top/bottom gold rules echo the reference's
-            // luxury title-card framing without adding a competing logo.
-            const ruleY1=centerY-totalHeight/2-92;
-            const ruleY2=centerY+totalHeight/2+86;
-            const ruleAlpha=Math.min(1,reveal*1.15);
-
-            ctx.globalAlpha=ruleAlpha;
-            const ruleGrad=ctx.createLinearGradient(70,0,W-70,0);
-            ruleGrad.addColorStop(0,'rgba(255,227,153,0)');
-            ruleGrad.addColorStop(.18,'rgba(214,163,67,.55)');
-            ruleGrad.addColorStop(.5,'rgba(255,239,178,.95)');
-            ruleGrad.addColorStop(.82,'rgba(214,163,67,.55)');
-            ruleGrad.addColorStop(1,'rgba(255,227,153,0)');
-            ctx.fillStyle=ruleGrad;
-            ctx.fillRect(78,ruleY1,W-156,1.2);
-            ctx.fillRect(78,ruleY2,W-156,1.2);
-            ctx.globalAlpha=1;
-
-            const ease=Math.min(1,reveal);
-            const staggerStep=.22;
-
-            displayNames.forEach((rawName,index)=>{
-                const name=String(rawName||'CHAMPION').toUpperCase();
-                const nameReveal=Math.max(0,Math.min(1,(ease-index*staggerStep)/(1-staggerStep*Math.max(0,displayNames.length-1))));
-                const smooth=1-Math.pow(1-nameReveal,3);
-                const y=centerY-totalHeight/2+index*lineGap;
-                const enterY=42*(1-smooth);
-                const scale=.91+.09*smooth;
-
-                ctx.save();
-                ctx.translate(W/2,y+enterY);
-                ctx.scale(scale,scale);
-                ctx.textAlign='center';
-                ctx.textBaseline='middle';
-
-                let fitted=baseSize;
-                ctx.font=`1000 ${fitted}px "Arial Black", Impact, Georgia, sans-serif`;
-                while(ctx.measureText(name).width>650&&fitted>42){
-                    fitted-=2;
-                    ctx.font=`1000 ${fitted}px "Arial Black", Impact, Georgia, sans-serif`;
-                }
-
-                /*
-                 * Deep extrusion: several offset passes make the flat canvas
-                 * text read like the heavy raised gold lettering in the reference.
-                 */
-                ctx.globalAlpha=nameReveal;
-                for(let d=18;d>=2;d-=2){
-                    const shade=38+Math.round((18-d)*1.2);
-                    ctx.fillStyle=`rgb(${shade},${22+Math.round((18-d)*.7)},${8})`;
-                    ctx.fillText(name,d*.62,d*.62);
-                }
-
-                // Dark outer edge.
-                ctx.lineWidth=8;
-                ctx.strokeStyle='rgba(28,15,5,.98)';
-                ctx.shadowColor='rgba(0,0,0,.95)';
-                ctx.shadowBlur=22;
-                ctx.strokeText(name,0,0);
-
-                // Antique-gold metallic body gradient.
-                const gold=ctx.createLinearGradient(0,-fitted*.62,0,fitted*.62);
-                gold.addColorStop(0,'#fff4c7');
-                gold.addColorStop(.10,'#f6d77f');
-                gold.addColorStop(.28,'#c28a2d');
-                gold.addColorStop(.47,'#ffe8a0');
-                gold.addColorStop(.62,'#9a641b');
-                gold.addColorStop(.80,'#e1b85c');
-                gold.addColorStop(1,'#6f4310');
-                ctx.fillStyle=gold;
-                ctx.shadowColor='rgba(255,188,65,.42)';
-                ctx.shadowBlur=16;
-                ctx.fillText(name,0,0);
-                ctx.shadowBlur=0;
-
-                // Jagged lightning-like fissures are clipped to the solid gold letter faces.
-                ctx.save();
-                ctx.globalCompositeOperation='source-atop';
-                ctx.lineCap='square';ctx.lineJoin='miter';
-                for(let crack=0;crack<3;crack++){
-                    const cx=((crack*173+index*71)%Math.max(180,fitted*2.4))-fitted*1.2;
-                    const cy=-fitted*.42+(crack%2)*fitted*.34;
-                    ctx.beginPath();ctx.moveTo(cx,cy);
-                    ctx.lineTo(cx+fitted*.045,cy+fitted*.12);
-                    ctx.lineTo(cx-fitted*.018,cy+fitted*.21);
-                    ctx.lineTo(cx+fitted*.055,cy+fitted*.31);
-                    ctx.strokeStyle=crack===1?'rgba(255,255,220,.96)':'rgba(75,39,5,.92)';
-                    ctx.lineWidth=crack===1?2.8:2.1;
-                    ctx.shadowColor=crack===1?'rgba(255,242,174,.95)':'rgba(35,18,3,.85)';
-                    ctx.shadowBlur=crack===1?10:3;
-                    ctx.stroke();
-                }
-                ctx.restore();
-
-                // Fine inner highlight, giving the letters a beveled rim.
-                ctx.lineWidth=2.1;
-                ctx.strokeStyle='rgba(255,248,213,.78)';
-                ctx.globalAlpha=nameReveal*.72;
-                ctx.strokeText(name,-.7,-.9);
-
-                // Moving metallic reflection across the face.
-                const sweepX=((localReveal*185)-60)%(fitted*1.6+160)-fitted*.8;
-                const shine=ctx.createLinearGradient(sweepX-60,0,sweepX+60,0);
-                shine.addColorStop(0,'rgba(255,255,255,0)');
-                shine.addColorStop(.5,'rgba(255,251,220,.72)');
-                shine.addColorStop(1,'rgba(255,255,255,0)');
-                ctx.globalCompositeOperation='source-atop';
-                ctx.fillStyle=shine;
-                ctx.fillText(name,0,0);
-                ctx.globalCompositeOperation='source-over';
-
-                // Tiny engraved-looking glints on the top edge.
-                ctx.globalAlpha=nameReveal*.55;
-                ctx.lineWidth=1;
-                ctx.strokeStyle='rgba(255,231,157,.9)';
-                ctx.strokeText(name,-1.1,-1.4);
-
-                ctx.restore();
-            });
-
-            // Warm floor/reflection beneath the title, matching the attached
-            // reference's visible gold reflection on black.
-            ctx.globalAlpha=Math.min(1,reveal*1.1);
-            const floorY=ruleY2+26;
-            const floorGlow=ctx.createRadialGradient(W/2,floorY,5,W/2,floorY,250);
-            floorGlow.addColorStop(0,'rgba(225,174,72,.30)');
-            floorGlow.addColorStop(.35,'rgba(157,94,18,.12)');
-            floorGlow.addColorStop(1,'rgba(0,0,0,0)');
-            ctx.fillStyle=floorGlow;
-            ctx.fillRect(0,floorY-40,W,90);
-
-            // Soft mirrored title reflection, deliberately low opacity.
-            ctx.save();
-            ctx.translate(0,floorY+10);
-            ctx.scale(1,-.34);
-            ctx.globalAlpha=.16*reveal;
-            ctx.filter='blur(2.2px)';
-            displayNames.forEach((rawName,index)=>{
-                const name=String(rawName||'CHAMPION').toUpperCase();
-                const y=centerY-totalHeight/2+index*lineGap;
-                let fitted=baseSize;
-                ctx.font=`900 ${fitted}px Georgia, "Times New Roman", serif`;
-                while(ctx.measureText(name).width>650&&fitted>42){
-                    fitted-=2;
-                    ctx.font=`900 ${fitted}px Georgia, "Times New Roman", serif`;
-                }
-                const gold=ctx.createLinearGradient(0,-fitted*.62,0,fitted*.62);
-                gold.addColorStop(0,'#f2d276');gold.addColorStop(.5,'#a56b1c');gold.addColorStop(1,'#5b360b');
-                ctx.fillStyle=gold;
+            // PHASE 2 — Winner name reveal in the same central dark opening of the reference background.
+            if(t<winnerEnd){
+                const local=t-titleEnd,span=Math.max(.1,d[1]+d[2]);
+                const p=fadeIn(local/Math.min(1.15,span));
+                const winner=String(overrides.name||((sets.first||[])[0]||{}).name||'WESMA CHAMPION').trim().toUpperCase();
+                const parts=winner.split(/\s+/).filter(Boolean);
+                const lines=parts.length>=2&&winner.length<26?[parts.slice(0,Math.ceil(parts.length/2)).join(' '),parts.slice(Math.ceil(parts.length/2)).join(' ')]:[winner];
+                ctx.save();ctx.globalAlpha=p;
                 ctx.textAlign='center';ctx.textBaseline='middle';
-                ctx.fillText(name,W/2,y);
+                ctx.font='700 13px Arial, sans-serif';ctx.fillStyle='#f1d68b';ctx.shadowColor='#000';ctx.shadowBlur=12;ctx.fillText('THE CHAMPION',W/2,H*.375);
+                const maxSize=lines.length>1?94:112;
+                const gap=lines.length>1?104:0;
+                const center=H*.465;
+                lines.forEach((line,i)=>{
+                    const size=fitName(line,maxSize,660),y=center+(i-(lines.length-1)/2)*gap;
+                    ctx.save();ctx.globalAlpha=p;ctx.translate(W/2,y+18*(1-p));ctx.scale(.94+.06*p,.94+.06*p);ctx.textAlign='center';ctx.textBaseline='middle';ctx.font=`1000 ${size}px Impact, 'Arial Black', Arial, sans-serif`;
+                    // Heavy dark side/extrusion, then bright antique-gold face.
+                    for(let z=15;z>=2;z-=2){ctx.fillStyle='rgba(24,9,0,.92)';ctx.fillText(line,z*.55,z*.65,670);}
+                    ctx.lineWidth=5;ctx.strokeStyle='rgba(34,17,4,.98)';ctx.shadowColor='rgba(0,0,0,.95)';ctx.shadowBlur=22;ctx.strokeText(line,0,0,670);
+                    const grad=ctx.createLinearGradient(0,-size*.65,0,size*.65);grad.addColorStop(0,'#fffde9');grad.addColorStop(.16,'#ffe58c');grad.addColorStop(.34,'#bd8425');grad.addColorStop(.52,'#fff2ad');grad.addColorStop(.72,'#9b641b');grad.addColorStop(.88,'#f7d77b');grad.addColorStop(1,'#fff7d9');
+                    ctx.fillStyle=grad;ctx.shadowColor='rgba(255,190,50,.8)';ctx.shadowBlur=20;ctx.fillText(line,0,0,670);
+                    ctx.lineWidth=1.4;ctx.strokeStyle='rgba(255,248,213,.85)';ctx.shadowBlur=5;ctx.strokeText(line,-1,-1,670);
+                    // A moving metallic sweep across the letters, clipped to the name.
+                    ctx.save();ctx.globalCompositeOperation='source-atop';const sx=((local*180)%(W+180))-90;const shine=ctx.createLinearGradient(sx-60,0,sx+60,0);shine.addColorStop(0,'rgba(255,255,255,0)');shine.addColorStop(.5,'rgba(255,252,225,.82)');shine.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=shine;ctx.fillText(line,0,0,670);ctx.restore();ctx.restore();
+                });
+                ctx.globalAlpha=p;ctx.font='700 13px Arial, sans-serif';ctx.fillStyle='#e7d19b';ctx.shadowColor='#000';ctx.shadowBlur=10;ctx.fillText(String(overrides.tagline||((sets.first||[])[0]||{}).tagline||'BUILT BY VICTORY').toUpperCase(),W/2,H*.575,650);
+                // Winner's current all-history win record (the full ranking follows in the next section).
+                const winCount=Number(overrides.careerWins!=null?overrides.careerWins:lead.careerWins!=null?lead.careerWins:lead.wins)||0;
+                ctx.font='800 20px Arial, sans-serif';ctx.fillStyle='#ffe7a0';ctx.shadowBlur=12;ctx.fillText(`${winCount} CAREER WINS`,W/2,H*.625,620);
+                ctx.restore();return;
+            }
+
+            // PHASE 3 — Historical win ranking across every saved completed match/session.
+            // Match logs are preferred; legacy snapshots fall back to their saved W/L counters.
+            const aggregate=new Map(),seenSessions=new Set();
+            const addHistoryRecord=(record)=>{
+                if(!record||!Array.isArray(record.teams))return;
+                const sid=String(record.sessionId||record.startTimestamp||record.id||'');
+                if(sid&&seenSessions.has(sid))return;if(sid)seenSessions.add(sid);
+                record.teams.filter(team=>team&&!team.isDisabled).forEach(team=>{
+                    const key=String(team.id!=null?team.id:team.name||'').trim();if(!key)return;
+                    let wins=0,losses=0;
+                    let logs=[];try{if(typeof getHistoryRecordMatchLogs==='function')logs=getHistoryRecordMatchLogs(team,record)||[];}catch(e){}
+                    if(logs.length){wins=logs.filter(log=>String(log.result||'').toUpperCase()==='WIN').length;losses=logs.filter(log=>String(log.result||'').toUpperCase()==='LOSS').length;}
+                    else{wins=Math.max(0,Number(team.wins)||0);losses=Math.max(0,Number(team.losses)||0);}
+                    const prior=aggregate.get(key)||{id:key,name:String(team.name||'Unnamed team'),wins:0,losses:0};
+                    prior.name=String(team.name||prior.name);prior.wins+=wins;prior.losses+=losses;aggregate.set(key,prior);
+                });
+            };
+            (Array.isArray(tournamentHistory)?tournamentHistory:[]).forEach(addHistoryRecord);
+            if(typeof lastEndedChampionSnapshot!=='undefined'&&lastEndedChampionSnapshot)addHistoryRecord(lastEndedChampionSnapshot);
+            const historyRows=[...aggregate.values()].map(row=>{const played=row.wins+row.losses;return {...row,played,percentage:played?row.wins/played*100:0};})
+                .filter(row=>row.played>0).sort((a,b)=>b.wins-a.wins||b.percentage-a.percentage||a.losses-b.losses||a.name.localeCompare(b.name));
+
+            ctx.save();
+            // This is the same darkened full-screen .details layer from the attached HTML.
+            const shade=ctx.createLinearGradient(0,0,0,H);shade.addColorStop(0,'rgba(1,3,7,.20)');shade.addColorStop(.35,'rgba(1,3,7,.28)');shade.addColorStop(1,'rgba(0,0,0,.64)');ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
+            ctx.textAlign='center';ctx.textBaseline='middle';ctx.shadowColor='#000';ctx.shadowBlur=14;
+            ctx.font='800 15px Arial, sans-serif';ctx.fillStyle='#ffe5a0';ctx.fillText('WESMA • ALL-TIME HISTORY',W/2,H*.185,650);
+            ctx.font='900 39px Impact, "Arial Black", sans-serif';
+            const headGrad=ctx.createLinearGradient(0,H*.22,0,H*.29);headGrad.addColorStop(0,'#fff5ce');headGrad.addColorStop(.48,'#d4a13d');headGrad.addColorStop(1,'#fff0b3');ctx.fillStyle=headGrad;ctx.fillText('WIN RANKING',W/2,H*.235,660);
+            ctx.font='700 13px Arial, sans-serif';ctx.fillStyle='#e7d19b';ctx.fillText('TOTAL WINS  •  WIN PERCENTAGE  •  MATCHES PLAYED',W/2,H*.285,680);
+
+            const tableTop=H*.335,maxRows=Math.min(10,Math.max(1,historyRows.length)),rowH=Math.min(112,(H*.47)/maxRows);
+            const display=historyRows.slice(0,maxRows);
+            if(!display.length){ctx.font='700 20px Arial, sans-serif';ctx.fillStyle='#fff0ce';ctx.fillText('NO COMPLETED HISTORY RECORDS YET',W/2,H*.49,660);}
+            display.forEach((row,i)=>{
+                const y=tableTop+i*rowH;
+                ctx.save();
+                ctx.fillStyle=i===0?'rgba(117,77,20,.40)':'rgba(2,7,13,.34)';ctx.fillRect(42,y,W-84,rowH-9);
+                ctx.strokeStyle=i===0?'rgba(255,220,130,.72)':'rgba(226,190,111,.28)';ctx.lineWidth=i===0?2:1;ctx.strokeRect(42,y,W-84,rowH-9);
+                ctx.textAlign='left';ctx.textBaseline='middle';const line1=y+rowH*.34,line2=y+rowH*.76;
+                ctx.font=`900 ${Math.min(24,rowH*.36)}px Impact, "Arial Black", sans-serif`;ctx.fillStyle=i===0?'#ffe7a0':'#f5dfaa';ctx.shadowColor='#000';ctx.shadowBlur=9;ctx.fillText(`#${i+1}`,62,line1,65);
+                let nameSize=Math.min(22,rowH*.34);ctx.font=`800 ${nameSize}px Arial, sans-serif`;while(ctx.measureText(row.name).width>300&&nameSize>12){nameSize-=1;ctx.font=`800 ${nameSize}px Arial, sans-serif`;}
+                ctx.fillStyle='#fff8e5';ctx.fillText(row.name,130,line1,310);
+                ctx.textAlign='right';ctx.font=`900 ${Math.min(24,rowH*.36)}px Impact, "Arial Black", sans-serif`;ctx.fillStyle='#ffe7a0';ctx.fillText(`${row.wins} W`,W-62,line1,100);
+                ctx.textAlign='left';ctx.font=`700 ${Math.min(14,rowH*.23)}px Arial, sans-serif`;ctx.fillStyle='#d8dce2';ctx.fillText(`${row.played} MATCHES  •  ${row.losses} LOSSES`,130,line2,310);
+                ctx.textAlign='right';ctx.font=`900 ${Math.min(21,rowH*.34)}px Arial, sans-serif`;ctx.fillStyle='#fff0bd';ctx.fillText(`${row.percentage.toFixed(1)}%`,W-62,line2,120);
+                ctx.restore();
             });
-            ctx.restore();
-
-            // Small premium caption, intentionally secondary to the giant
-            // champion name treatment.
-            ctx.globalAlpha=Math.min(1,Math.max(0,(reveal-.25)/.75));
-            ctx.textAlign='center';
-            ctx.textBaseline='middle';
-            ctx.font='800 18px Inter, Arial, sans-serif';
-            ctx.fillStyle='#e8c46f';
-            ctx.shadowColor='rgba(240,188,78,.65)';
-            ctx.shadowBlur=10;
-            ctx.fillText('WESMA CHAMPIONS',W/2,ruleY2+62);
-
-            // Winner's career record and historical distinction, driven by saved match history.
-            const lead=sets.first&&sets.first.length?{...sets.first[0],...overrides}:overrides;
-            ctx.globalAlpha=Math.min(1,Math.max(0,(reveal-.38)/.62));
-            ctx.textAlign='center';ctx.textBaseline='middle';
-            ctx.font='1000 58px "Arial Black", Impact, sans-serif';
-            const winGold=ctx.createLinearGradient(0,930,0,1000);
-            winGold.addColorStop(0,'#fff6c8');winGold.addColorStop(.45,'#f5ca59');winGold.addColorStop(1,'#9a5b0d');
-            ctx.fillStyle=winGold;ctx.shadowColor='rgba(255,190,45,.85)';ctx.shadowBlur=18;
-            const statsY=Math.max(970,ruleY2+130);
-            ctx.fillText('🏆 '+String(lead.careerWins||lead.wins||0)+' CAREER WINS',W/2,statsY,660);
-            ctx.shadowBlur=0;ctx.font='800 20px Inter, Arial, sans-serif';ctx.fillStyle='#f5dfaa';
-            const opponentLine=lead.topOpponent?('MOST DEFEATED: '+lead.topOpponent+'  × '+lead.topOpponentCount):'OPPONENT RECORD: NOT AVAILABLE';
-            ctx.fillText(opponentLine,W/2,statsY+62,650);
-            ctx.font='900 24px Inter, Arial, sans-serif';ctx.fillStyle='#ffe7a0';
-            ctx.fillText(String(lead.tagline||'WESMA CHAMPION').toUpperCase(),W/2,statsY+114,650);
-            ctx.font='700 16px Inter, Arial, sans-serif';ctx.fillStyle='rgba(255,239,195,.82)';
-            const rankLine='HISTORY RANK '+(lead.averageRank?Number(lead.averageRank).toFixed(1):'—')+'  •  '+(lead.firstPlaces||0)+' / '+(lead.appearances||0)+' FIRST PLACES';
-            ctx.fillText(rankLine,W/2,statsY+154,650);
-
-            // Final soft vignette for a theatrical black finish.
-            ctx.globalAlpha=1;
-            const vignette=ctx.createRadialGradient(W/2,H*.48,H*.18,W/2,H*.48,H*.82);
-            vignette.addColorStop(0,'rgba(0,0,0,0)');
-            vignette.addColorStop(.72,'rgba(0,0,0,.12)');
-            vignette.addColorStop(1,'rgba(0,0,0,.58)');
-            ctx.fillStyle=vignette;
-            ctx.fillRect(0,0,W,H);
+            const footY=Math.min(H-85,tableTop+display.length*rowH+10);
+            ctx.textAlign='center';ctx.font='700 12px Arial, sans-serif';ctx.fillStyle='rgba(255,239,195,.9)';ctx.shadowColor='#000';ctx.shadowBlur=9;
+            ctx.fillText('RANKED BY TOTAL WINS  •  TIES BY WIN PERCENTAGE',W/2,footY,660);
+            ctx.font='800 14px Arial, sans-serif';ctx.fillStyle='#e7c46c';ctx.fillText('WESMA BADMINTON',W/2,H-48,500);
             ctx.restore();
         }
 
