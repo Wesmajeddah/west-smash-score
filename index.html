@@ -1159,26 +1159,6 @@
             line-height:1.1 !important;
         }
 
-        /* End Match: focused dark, high-contrast WESMA Champions header only. */
-        #finish-match-modal-content .wesma-champions-box{
-            background:radial-gradient(ellipse at 50% -10%,rgba(255,220,130,.28),transparent 48%),linear-gradient(135deg,#020711 0%,#071827 48%,#160d18 100%) !important;
-            border:2px solid #f0cb68 !important;
-            box-shadow:0 0 0 1px rgba(255,238,190,.22),0 0 28px rgba(212,175,55,.42),inset 0 0 34px rgba(0,0,0,.82) !important;
-        }
-        #finish-match-modal-content .wesma-champions-box .wesma-champions-title{
-            color:#fff0b5 !important;-webkit-text-fill-color:#fff0b5 !important;font-weight:1000 !important;letter-spacing:.12em !important;
-            text-shadow:0 2px 2px #000,0 0 9px rgba(255,220,130,.9),0 0 22px rgba(212,175,55,.65) !important;
-        }
-        #finish-match-modal-content .wesma-champions-box .wesma-champions-name-text{
-            color:#fff4c5 !important;-webkit-text-fill-color:#fff4c5 !important;font-weight:1000 !important;
-            text-shadow:0 2px 0 #6b430b,0 4px 0 #2b1a08,0 7px 14px #000,0 0 22px rgba(255,207,92,.88) !important;
-            -webkit-text-stroke:.7px #ffe9a0 !important;
-        }
-        #finish-match-modal-content .wesma-champions-box .wesma-champions-wins{
-            color:#fff9e7 !important;-webkit-text-fill-color:#fff9e7 !important;font-weight:1000 !important;
-            text-shadow:0 2px 4px #000 !important;border-color:#f6d98a !important;
-        }
-
         /* WESMA Cinematic Film: controls remain in the Info panel, never over the film. */
         #wesma-film-studio > summary::-webkit-details-marker{display:none}
         #wesma-film-studio[open] > summary{border-bottom:1px solid rgba(212,175,55,.35)}
@@ -1329,6 +1309,69 @@
   #finish-match-modal-content .wesma-champions-title,
   #finish-match-modal-content .wesma-champions-name-text{animation:none!important}
 }
+
+        /* FINAL REQUEST: compact black WESMA Champions panel; visual-only. */
+        #finish-match-modal-content .wesma-champions-box{
+            padding:7px 10px 9px !important;
+            min-height:0 !important;
+            gap:4px !important;
+            background:
+              radial-gradient(ellipse at 50% 0%,rgba(255,196,0,.12),transparent 48%),
+              linear-gradient(145deg,#020202 0%,#090909 58%,#160606 100%) !important;
+            border:1.5px solid #f5c400 !important;
+            border-radius:10px !important;
+            box-shadow:0 0 0 1px rgba(245,196,0,.2),0 0 15px rgba(255,190,0,.16),inset 0 0 18px rgba(0,0,0,.92) !important;
+        }
+        #finish-match-modal-content .wesma-champions-box::after{
+            color:rgba(255,196,0,.42) !important;
+            font-size:7px !important;
+            letter-spacing:6px !important;
+            bottom:1px !important;
+        }
+        #finish-match-modal-content .wesma-champions-title{
+            color:#ffd21a !important;
+            -webkit-text-fill-color:#ffd21a !important;
+            font-size:12px !important;
+            line-height:1.12 !important;
+            letter-spacing:.09em !important;
+            text-shadow:0 0 5px rgba(255,204,0,.65),0 0 12px rgba(255,80,0,.28) !important;
+        }
+        #finish-match-modal-content .wesma-champions-name{
+            font-size:1.12rem !important;
+            line-height:1.08 !important;
+            margin:1px 0 !important;
+            background:none !important;
+            color:#ff4a36 !important;
+            -webkit-text-fill-color:#ff4a36 !important;
+            text-shadow:0 0 5px rgba(255,52,35,.8),0 0 13px rgba(255,170,0,.35) !important;
+        }
+        #finish-match-modal-content .wesma-champions-name-text{
+            color:#ff513d !important;
+            -webkit-text-fill-color:#ff513d !important;
+            text-shadow:0 0 5px rgba(255,54,36,.8),0 0 12px rgba(255,190,0,.34) !important;
+        }
+        #finish-match-modal-content .wesma-champions-line{
+            width:22px !important;flex-basis:22px !important;height:1.5px !important;
+            background:linear-gradient(90deg,transparent,#ffd21a,#ff4535,transparent) !important;
+        }
+        #finish-match-modal-content .wesma-champions-wins{
+            padding:3px 8px !important;
+            font-size:10px !important;
+            line-height:1.1 !important;
+            color:#ffe16a !important;
+            -webkit-text-fill-color:#ffe16a !important;
+            background:linear-gradient(90deg,#260b05,#4a1209,#260b05) !important;
+            border:1px solid rgba(255,197,35,.8) !important;
+            box-shadow:0 0 8px rgba(255,110,0,.2) !important;
+        }
+        #finish-match-modal-content .wesma-champions-box small,
+        #finish-match-modal-content .wesma-champions-box span,
+        #finish-match-modal-content .wesma-champions-box p,
+        #finish-match-modal-content .wesma-champions-box strong,
+        #finish-match-modal-content .wesma-champions-box b{
+            text-shadow:0 1px 4px #000,0 0 7px rgba(255,80,30,.18) !important;
+        }
+
 </style>
 
 </head>
@@ -6701,7 +6744,7 @@
                                     <label class="text-[9px] text-slate-200">Winner reveal <input data-wesma-scene-duration="1" type="number" min="1.5" max="12" step="0.25" value="4.45" class="w-full rounded bg-white p-1 text-slate-900"></label>
                                     <label class="text-[9px] text-slate-200">Winner hold <input data-wesma-scene-duration="2" type="number" min="1.5" max="12" step="0.25" value="4.45" class="w-full rounded bg-white p-1 text-slate-900"></label>
                                     <label class="text-[9px] text-slate-200">History ranking <input data-wesma-scene-duration="3" type="number" min="1.5" max="12" step="0.25" value="2.0" class="w-full rounded bg-white p-1 text-slate-900"></label>
-                                    <label class="text-[9px] text-amber-200 font-bold">Thunder winner finale <input data-wesma-scene-duration="4" type="number" min="3" max="12" step="0.25" value="6.5" class="w-full rounded bg-white p-1 text-slate-900"></label>
+                                    <label class="text-[9px] text-amber-200">Thunder winner finale <input data-wesma-scene-duration="4" type="number" min="1.5" max="12" step="0.25" value="6.5" class="w-full rounded bg-white p-1 text-slate-900"></label>
                                 </div>
                                 <div class="text-[9px] font-bold text-amber-200">ATTACHED REFERENCE BACKGROUND • ORIGINAL FORMAT • NO BLUR / NO INSET FRAME</div>
                             </div>
@@ -7114,9 +7157,9 @@
                 ctx.restore();return;
             }
 
+            if(t<historyEnd){
             // PHASE 3 — Historical win ranking across every saved completed match/session.
             // Match logs are preferred; legacy snapshots fall back to their saved W/L counters.
-            if(t<historyEnd){
             const aggregate=new Map(),seenSessions=new Set();
             const addHistoryRecord=(record)=>{
                 if(!record||!Array.isArray(record.teams))return;
@@ -7168,89 +7211,120 @@
             ctx.fillText('RANKED BY TOTAL WINS  •  TIES BY WIN PERCENTAGE',W/2,footY,660);
             ctx.font='800 14px Arial, sans-serif';ctx.fillStyle='#e7c46c';ctx.fillText('WESMA BADMINTON',W/2,H-48,500);
             ctx.restore();
-            return;
-            }
+            } // End of the fourth portion: saved-history ranking.
 
-            // PHASE 5 — Thunder-forged winner title finale.
+            // PHASE 5 — Thunder-forged dynamic winner title. The original background
+            // remains underneath; only this final title sequence is layered over it.
+            const finaleStart=historyEnd, f=Math.max(0,Math.min(1,(t-finaleStart)/Math.max(1.5,d[4])));
             const winnerName=String(overrides.name||((sets.first||[])[0]||{}).name||'WESMA CHAMPION').trim().toUpperCase();
-            const words=winnerName.split(/\s+/).filter(Boolean);
-            const nameLines=words.length>1&&winnerName.length<25
-                ? [words.slice(0,Math.ceil(words.length/2)).join(' '),words.slice(Math.ceil(words.length/2)).join(' ')]
-                : [winnerName];
-            const local=Math.max(0,Math.min(d[4],t-historyEnd));
-            const clamp=v=>Math.max(0,Math.min(1,v));
-            const ease=v=>{v=clamp(v);return v<.5?4*v*v*v:1-Math.pow(-2*v+2,3)/2;};
-            const assemble=ease(local/1.35),strike=clamp((local-1.65)/.42);
-            const burst=clamp((local-1.92)/.38),rebuild=ease((local-3.65)/1.45);
-            const hold=clamp((local-5.1)/Math.max(.1,d[4]-5.1));
-            const centerY=H*.455,maxSize=nameLines.length>1?86:104,lineGap=nameLines.length>1?100:0;
-
-            // Thunderstorm lighting and a sharp lightning strike.
+            const chars=Array.from(winnerName||'WESMA CHAMPION');
+            const maxFont=chars.length>18?68:chars.length>12?82:102;
             ctx.save();
-            const stormAlpha=.12+.13*Math.sin(local*5.1);
-            const storm=ctx.createRadialGradient(W*.5,H*.44,20,W*.5,H*.44,H*.68);
-            storm.addColorStop(0,`rgba(122,157,178,${stormAlpha})`);storm.addColorStop(1,'rgba(0,0,0,0)');
-            ctx.fillStyle=storm;ctx.fillRect(0,0,W,H);
-            if(strike>0&&strike<1){
-                const flash=Math.pow(1-strike,2)*.68;
-                ctx.fillStyle=`rgba(210,232,255,${flash})`;ctx.fillRect(0,0,W,H);
-                ctx.save();ctx.globalAlpha=.95*(1-strike*.35);ctx.strokeStyle='#f5fbff';
-                ctx.shadowColor='#8ecbff';ctx.shadowBlur=35;ctx.lineWidth=8;
-                const boltX=W*(.5+.06*Math.sin(local*17));
-                ctx.beginPath();ctx.moveTo(boltX-70,70);ctx.lineTo(boltX+8,210);ctx.lineTo(boltX-35,300);
-                ctx.lineTo(boltX+42,410);ctx.lineTo(boltX+5,500);ctx.stroke();
-                ctx.lineWidth=2.5;ctx.strokeStyle='#ffffff';ctx.stroke();ctx.restore();
+            // Slow arena blackout before the shuttlecock impact.
+            const blackout=Math.max(0,Math.min(.88,(f-.66)/.10));
+            if(blackout>0){ctx.fillStyle=`rgba(0,0,0,${blackout})`;ctx.fillRect(0,0,W,H);}
+            const measureFont=(size)=>`1000 ${size}px Impact, "Arial Black", Arial, sans-serif`;
+            let fontSize=maxFont;
+            ctx.font=measureFont(fontSize);
+            const maxWidth=650;
+            while(ctx.measureText(winnerName).width>maxWidth&&fontSize>34){fontSize-=2;ctx.font=measureFont(fontSize);}
+            const totalWidth=ctx.measureText(winnerName).width;
+            const startX=(W-totalWidth)/2;
+            const targetY=H*.475;
+            const assemble=Math.max(0,Math.min(1,f/.25));
+            const explode=Math.max(0,Math.min(1,(f-.29)/.22));
+            const reform=Math.max(0,Math.min(1,(f-.51)/.15));
+            const impact=Math.max(0,Math.min(1,(f-.80)/.20));
+            const lightningHit=f>.265&&f<.39;
+            const finalColor=impact>.15;
+            ctx.textAlign='left';ctx.textBaseline='middle';ctx.font=measureFont(fontSize);
+            let x=startX;
+            const positions=[];
+            for(let i=0;i<chars.length;i++){
+                const cw=ctx.measureText(chars[i]).width;
+                positions.push({ch:chars[i],x:x+cw/2,w:cw});
+                x+=cw;
             }
-            // Slow-motion debris and sparks.
-            if(burst>0&&rebuild<.92){
-                for(let i=0;i<54;i++){
-                    const angle=(i*2.399963)+.37,speed=95+(i%9)*23;
-                    const drift=burst*speed*(1-rebuild*.72);
-                    const px=W/2+Math.cos(angle)*drift,py=centerY+Math.sin(angle)*drift*.72;
-                    ctx.globalAlpha=(1-burst*.38)*(1-rebuild*.75);
-                    ctx.fillStyle=i%3===0?'#fff2b0':(i%3===1?'#c58a32':'#d9e8f2');
-                    ctx.save();ctx.translate(px,py);ctx.rotate(angle+local*1.7);
-                    ctx.fillRect(-3-(i%3),-2,7+(i%4)*2,4+(i%3));ctx.restore();
+            // Individual heavy 3D letters fly in from different edges, rotate, then lock together.
+            positions.forEach((item,i)=>{
+                const angle=i*2.3999632297;
+                const fromX=Math.cos(angle)*W*.72;
+                const fromY=Math.sin(angle)*H*.45;
+                let ox=fromX*(1-assemble),oy=fromY*(1-assemble),rot=(i%2?1:-1)*(1-assemble)*1.8;
+                if(explode>0){
+                    const burst=explode*(1-reform);
+                    ox=Math.cos(angle)*W*.38*burst;
+                    oy=Math.sin(angle)*H*.18*burst;
+                    rot+=(i%2?1:-1)*explode*2.5*(1-reform);
+                }
+                if(reform>0){ox*=1-reform;oy*=1-reform;rot*=1-reform;}
+                const yy=targetY+oy+(1-assemble)*Math.sin(i*2.1+f*18)*18;
+                ctx.save();ctx.translate(item.x+ox,yy);ctx.rotate(rot);
+                const pulse=lightningHit?1.35:1;
+                // Thick extruded side walls.
+                for(let z=13;z>=2;z-=2){ctx.fillStyle='rgba(15,5,2,.96)';ctx.fillText(item.ch,z*.55,z*.62);}
+                ctx.lineJoin='round';ctx.lineWidth=5;ctx.strokeStyle='#210900';ctx.shadowColor='rgba(0,0,0,.95)';ctx.shadowBlur=18;
+                ctx.strokeText(item.ch,0,0);
+                const face=ctx.createLinearGradient(0,-fontSize*.65,0,fontSize*.65);
+                if(finalColor){face.addColorStop(0,'#fff4bf');face.addColorStop(.35,'#ff563c');face.addColorStop(.7,'#9d1010');face.addColorStop(1,'#ffb52e');}
+                else{face.addColorStop(0,'#fffde2');face.addColorStop(.2,'#ffe58a');face.addColorStop(.48,'#bd7920');face.addColorStop(.7,'#fff0a5');face.addColorStop(1,'#8b4d13');}
+                ctx.fillStyle=face;ctx.shadowColor=finalColor?'rgba(255,48,20,.9)':'rgba(255,190,45,.78)';ctx.shadowBlur=22*pulse;
+                ctx.fillText(item.ch,0,0);
+                ctx.lineWidth=1.2;ctx.strokeStyle='rgba(255,247,207,.85)';ctx.strokeText(item.ch,-.6,-.8);
+                ctx.restore();
+            });
+            // Realistic branching lightning strike at the assembled title.
+            if(lightningHit){
+                const lp=(f-.265)/.125,alpha=Math.sin(Math.PI*Math.max(0,Math.min(1,lp)));
+                ctx.save();ctx.globalAlpha=.95*alpha;
+                ctx.fillStyle=`rgba(220,238,255,${.14*alpha})`;ctx.fillRect(0,0,W,H);
+                const bolt=(x,y,dx,dy,seed)=>{
+                    ctx.beginPath();ctx.moveTo(x,y);
+                    let px=x,py=y;
+                    for(let k=1;k<=8;k++){px+=dx/8+(Math.sin(seed+k*7.3)*22);py+=dy/8;ctx.lineTo(px,py);}
+                    ctx.strokeStyle='#f1f7ff';ctx.lineWidth=5;ctx.shadowColor='#8fcaff';ctx.shadowBlur=28;ctx.stroke();
+                    ctx.strokeStyle='rgba(255,255,255,.95)';ctx.lineWidth=1.5;ctx.shadowBlur=8;ctx.stroke();
+                };
+                bolt(W*.72,40,-W*.20,H*.42,3);bolt(W*.52,80,-W*.08,H*.36,8);
+                ctx.restore();
+            }
+            // Cinematic slow-motion fragments during the lightning-driven shatter.
+            if(explode>0&&explode<1){
+                const q=explode,particleCount=52;
+                ctx.save();
+                for(let i=0;i<particleCount;i++){
+                    const a=i*2.3999632297,dist=q*(70+(i%9)*18);
+                    const px=W/2+Math.cos(a)*dist,py=targetY+Math.sin(a)*dist*.48;
+                    const size=1.5+(i%4)*1.3;
+                    ctx.globalAlpha=(1-q)*.9;ctx.fillStyle=i%3===0?'#fff0a8':i%3===1?'#ff6b35':'#d5a13b';
+                    ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=12;
+                    ctx.save();ctx.translate(px,py);ctx.rotate(a+q*5);ctx.fillRect(-size,-size*.55,size*2,size*1.1);ctx.restore();
+                }
+                ctx.restore();
+            }
+            // Shuttlecock dives from the upper-right in a fast, feather-first arc,
+            // then lands as a sharp flare over the winner name.
+            if(f>.73){
+                const q=Math.max(0,Math.min(1,(f-.73)/.19));
+                const sx=W*.88+(W*.5-W*.88)*q, sy=H*.13+(targetY-H*.13)*q;
+                ctx.save();ctx.translate(sx,sy);ctx.rotate(-.78+q*.52);
+                ctx.globalAlpha=1;ctx.shadowColor='rgba(255,245,210,.9)';ctx.shadowBlur=16;
+                // Feather skirt and cork, drawn as a compact shuttlecock silhouette.
+                ctx.fillStyle='#f2eee0';ctx.strokeStyle='#fff9e9';ctx.lineWidth=2;
+                ctx.beginPath();ctx.moveTo(-5,4);ctx.lineTo(-19,-27);ctx.lineTo(-11,-31);ctx.lineTo(0,-5);ctx.lineTo(11,-31);ctx.lineTo(19,-27);ctx.lineTo(5,4);ctx.closePath();ctx.fill();ctx.stroke();
+                ctx.fillStyle='#c58b35';ctx.beginPath();ctx.ellipse(0,8,6,10,0,0,Math.PI*2);ctx.fill();
+                ctx.restore();
+                if(q>.78){
+                    const hit=(q-.78)/.22;ctx.save();ctx.globalAlpha=1-hit;
+                    ctx.strokeStyle='#fff0a0';ctx.lineWidth=5*(1-hit)+1;ctx.shadowColor='#ff6a22';ctx.shadowBlur=28;
+                    ctx.beginPath();ctx.arc(W/2,targetY,18+hit*170,0,Math.PI*2);ctx.stroke();
+                    ctx.fillStyle=`rgba(255,105,25,${.28*(1-hit)})`;ctx.fillRect(0,0,W,H);
+                    for(let i=0;i<30;i++){const a=i*2.3999632297,dist=hit*(35+(i%7)*18);ctx.fillStyle=i%2?'#ffd45e':'#ff5738';ctx.globalAlpha=(1-hit)*.9;ctx.beginPath();ctx.arc(W/2+Math.cos(a)*dist,targetY+Math.sin(a)*dist*.55,1.5+(i%3),0,Math.PI*2);ctx.fill();}
+                    ctx.restore();
                 }
             }
-            nameLines.forEach((line,lineIndex)=>{
-                const size=fitName(line,maxSize,650),y=centerY+(lineIndex-(nameLines.length-1)/2)*lineGap;
-                const chars=Array.from(line);
-                ctx.font=`1000 ${size}px Impact, 'Arial Black', Arial, sans-serif`;
-                const widths=chars.map(ch=>ctx.measureText(ch).width);
-                const totalWidth=widths.reduce((a,b)=>a+b,0)+Math.max(0,chars.length-1)*2;
-                let cursor=-totalWidth/2;
-                chars.forEach((ch,i)=>{
-                    const cw=widths[i],targetX=cursor+cw/2;cursor+=cw+2;
-                    const seed=i*19+lineIndex*37+7,dir=i%2===0?-1:1;
-                    const startX=dir*(W*.68+(seed%5)*18);
-                    const startY=(seed%2===0?-1:1)*(H*.25+(seed%7)*16);
-                    const angle0=dir*(1.2+(seed%4)*.35);
-                    const flyX=Math.cos(seed*2.13)*burst*(110+(seed%6)*26)*(1-rebuild);
-                    const flyY=Math.sin(seed*1.71)*burst*(125+(seed%5)*32)*(1-rebuild);
-                    const finalX=targetX+startX*(1-assemble)+flyX;
-                    const finalY=y+startY*(1-assemble)+flyY;
-                    const rotation=angle0*(1-assemble)+Math.sin(seed+local*2)*.34*(1-rebuild)+Math.cos(seed*1.4)*.42*burst*(1-rebuild);
-                    const scale=1.16-.16*assemble+burst*(1-rebuild)*.22;
-                    ctx.save();ctx.translate(W/2+finalX,finalY);ctx.rotate(rotation);ctx.scale(scale,scale);
-                    ctx.font=`1000 ${size}px Impact, 'Arial Black', Arial, sans-serif`;
-                    ctx.textAlign='center';ctx.textBaseline='middle';
-                    for(let z=16;z>=2;z-=2){ctx.fillStyle='rgba(15,7,2,.96)';ctx.fillText(ch,z*.52,z*.62);}
-                    ctx.lineWidth=5;ctx.strokeStyle='#281606';ctx.shadowColor='#000';ctx.shadowBlur=20;ctx.strokeText(ch,0,0);
-                    const face=ctx.createLinearGradient(0,-size*.65,0,size*.65);
-                    face.addColorStop(0,'#fffde8');face.addColorStop(.18,'#ffe48a');face.addColorStop(.38,'#bd8124');
-                    face.addColorStop(.58,'#fff3b4');face.addColorStop(.78,'#8f5915');face.addColorStop(1,'#ffe8a1');
-                    ctx.fillStyle=face;ctx.shadowColor='rgba(255,190,55,.8)';ctx.shadowBlur=18;ctx.fillText(ch,0,0);
-                    ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,250,222,.9)';ctx.strokeText(ch,-1,-1);
-                    ctx.restore();
-                });
-            });
-            if(rebuild>.78){
-                ctx.globalAlpha=hold;ctx.textAlign='center';ctx.textBaseline='middle';
-                ctx.font='800 15px Arial,sans-serif';ctx.fillStyle='#ffe6a0';
-                ctx.shadowColor='#000';ctx.shadowBlur=12;
-                ctx.fillText('THE LEGACY • THE CHAMPION',W/2,H*.585,620);
-            }
+            // End-state title glow and a brief final light pulse.
+            ctx.save();ctx.globalAlpha=.22+.18*Math.sin(f*18);ctx.fillStyle=finalColor?'rgba(255,45,25,.12)':'rgba(255,190,60,.10)';ctx.fillRect(0,0,W,H);ctx.restore();
             ctx.restore();
         }
 
