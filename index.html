@@ -1267,6 +1267,50 @@
 }
 #finish-match-modal-content .wesma-champions-box :is(span,div,p,small){overflow-wrap:anywhere!important}
 </style>
+
+<style id="wesma-end-champions-dark-motion">
+@keyframes wesmaEndChampionsLightSweep{
+  0%,18%{transform:translateX(-125%) skewX(-18deg);opacity:0}
+  38%{opacity:.75}
+  68%,100%{transform:translateX(125%) skewX(-18deg);opacity:0}
+}
+@keyframes wesmaEndChampionsPulse{
+  0%,100%{box-shadow:0 0 0 1px rgba(222,190,119,.18),0 12px 32px rgba(0,0,0,.55),inset 0 0 30px rgba(0,0,0,.72);border-color:#8e7446}
+  50%{box-shadow:0 0 0 2px rgba(222,190,119,.28),0 0 26px rgba(193,157,83,.24),inset 0 0 34px rgba(0,0,0,.78);border-color:#d0b477}
+}
+#finish-match-modal-content .wesma-champions-box{
+  background:
+    radial-gradient(ellipse at 50% 0%,rgba(191,160,100,.13),transparent 44%),
+    linear-gradient(145deg,#080d12 0%,#172129 48%,#080b0f 100%)!important;
+  border:1.5px solid #9b8353!important;
+  box-shadow:0 12px 32px rgba(0,0,0,.55),inset 0 0 30px rgba(0,0,0,.72)!important;
+  animation:wesmaEndChampionsPulse 3.8s ease-in-out infinite!important;
+}
+#finish-match-modal-content .wesma-champions-box::before{
+  content:""!important;position:absolute!important;inset:-8% auto -8% -38%!important;width:38%!important;
+  z-index:1!important;pointer-events:none!important;
+  background:linear-gradient(90deg,transparent,rgba(255,239,194,.2),transparent)!important;
+  transform:translateX(-125%) skewX(-18deg)!important;
+  animation:wesmaEndChampionsLightSweep 5.2s ease-in-out infinite!important;
+}
+#finish-match-modal-content .wesma-champions-title{
+  color:#e9d9b5!important;-webkit-text-fill-color:#e9d9b5!important;
+  text-shadow:0 2px 5px #000,0 0 13px rgba(215,184,119,.3)!important;
+  animation:wesmaChampionsTextGlow 2.8s ease-in-out infinite!important;
+}
+#finish-match-modal-content .wesma-champions-name-text{
+  color:#fff0c5!important;-webkit-text-fill-color:#fff0c5!important;
+  text-shadow:0 2px 0 #46351c,0 4px 12px #000,0 0 14px rgba(226,190,112,.4)!important;
+  animation:wesmaChampionsNamePulse 2.6s ease-in-out infinite!important;
+}
+@media(prefers-reduced-motion:reduce){
+  #finish-match-modal-content .wesma-champions-box,
+  #finish-match-modal-content .wesma-champions-box::before,
+  #finish-match-modal-content .wesma-champions-title,
+  #finish-match-modal-content .wesma-champions-name-text{animation:none!important}
+}
+</style>
+
 </head>
 <body id="master-body-container" class="min-h-screen flex flex-col justify-between items-center p-2 select-none bg-[#fcfbf9] text-[#2c221e]">
 
@@ -6927,21 +6971,46 @@
             const titleEnd=d[0],winnerEnd=titleEnd+d[1]+d[2],totalEnd=winnerEnd+d[3];
             ctx.clearRect(0,0,W,H);
 
-            // Use the exact portrait background supplied in the attached editable HTML.
-            // Its aspect ratio matches this 720x1280 film canvas, so it is drawn edge-to-edge
-            // without the previous blurred duplicate, inset frame, or crop/letterbox treatment.
-            const bg=wesmaCinematicImages&&wesmaCinematicImages[0];
-            if(bg&&bg.complete&&bg.naturalWidth){
-                const scale=Math.max(W/bg.naturalWidth,H/bg.naturalHeight);
-                const bw=bg.naturalWidth*scale,bh=bg.naturalHeight*scale;
-                ctx.drawImage(bg,(W-bw)/2,(H-bh)/2,bw,bh);
-            }else{
-                const g=ctx.createLinearGradient(0,0,W,H);g.addColorStop(0,'#080b12');g.addColorStop(1,'#180b09');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+            // Original WESMA badminton backdrop: rugged charcoal court, subtle net,
+            // court markings and controlled arena light. Drawn directly so it stays
+            // crisp on every phone and does not depend on an unrelated photo asset.
+            const bgGrad=ctx.createLinearGradient(0,0,W,H);
+            bgGrad.addColorStop(0,'#080d12');bgGrad.addColorStop(.48,'#17232a');bgGrad.addColorStop(1,'#05090d');
+            ctx.fillStyle=bgGrad;ctx.fillRect(0,0,W,H);
+            const arenaGlow=ctx.createRadialGradient(W*.5,H*.34,30,W*.5,H*.42,H*.72);
+            arenaGlow.addColorStop(0,'rgba(155,178,166,.17)');arenaGlow.addColorStop(.48,'rgba(67,104,101,.08)');arenaGlow.addColorStop(1,'rgba(0,0,0,.72)');
+            ctx.fillStyle=arenaGlow;ctx.fillRect(0,0,W,H);
+            // Fine fixed-grain texture; deterministic so exported frames do not flicker.
+            for(let gy=18;gy<H;gy+=29){
+                for(let gx=14;gx<W;gx+=31){
+                    const n=((gx*17+gy*29)%23)/23;
+                    ctx.fillStyle=`rgba(225,226,207,${.012+n*.018})`;
+                    ctx.fillRect(gx,gy,1.4,1.4);
+                }
             }
-            // Match the reference HTML's subtle dark wash; keep the artwork visible.
-            const wash=ctx.createLinearGradient(0,0,0,H);
-            wash.addColorStop(0,'rgba(5,8,14,.18)');wash.addColorStop(.45,'rgba(5,8,14,.08)');wash.addColorStop(1,'rgba(5,8,14,.35)');
-            ctx.fillStyle=wash;ctx.fillRect(0,0,W,H);
+            // Badminton court geometry, kept deliberately low-contrast behind titles.
+            ctx.save();ctx.strokeStyle='rgba(190,211,194,.19)';ctx.lineWidth=2;
+            ctx.strokeRect(42,118, W-84,H-236);
+            ctx.beginPath();ctx.moveTo(42,H*.48);ctx.lineTo(W-42,H*.48);
+            ctx.moveTo(W*.5,118);ctx.lineTo(W*.5,H-118);
+            ctx.moveTo(42,H*.69);ctx.lineTo(W-42,H*.69);
+            ctx.moveTo(92,118);ctx.lineTo(92,H-118);ctx.moveTo(W-92,118);ctx.lineTo(W-92,H-118);
+            ctx.stroke();
+            // Net and posts in the lower-mid court, softly recessed into the scene.
+            ctx.strokeStyle='rgba(205,218,202,.16)';ctx.lineWidth=3;
+            ctx.beginPath();ctx.moveTo(58,H*.535);ctx.lineTo(W-58,H*.535);ctx.stroke();
+            ctx.strokeStyle='rgba(205,218,202,.09)';ctx.lineWidth=1;
+            for(let nx=62;nx<W-62;nx+=18){ctx.beginPath();ctx.moveTo(nx,H*.535);ctx.lineTo(nx,H*.57);ctx.stroke();}
+            for(let ny=H*.54;ny<H*.57;ny+=7){ctx.beginPath();ctx.moveTo(58,ny);ctx.lineTo(W-58,ny);ctx.stroke();}
+            ctx.restore();
+            // A restrained shuttlecock silhouette near the top edge.
+            ctx.save();ctx.translate(W*.82,H*.145);ctx.rotate(.52);ctx.globalAlpha=.19;
+            ctx.fillStyle='#e5e9dc';ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(-17,-39);ctx.lineTo(17,-39);ctx.closePath();ctx.fill();
+            ctx.strokeStyle='#e5e9dc';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-12,-34);ctx.lineTo(0,5);ctx.lineTo(12,-34);ctx.stroke();
+            ctx.restore();
+            const edgeShade=ctx.createLinearGradient(0,0,0,H);
+            edgeShade.addColorStop(0,'rgba(0,0,0,.22)');edgeShade.addColorStop(.5,'rgba(0,0,0,.04)');edgeShade.addColorStop(1,'rgba(0,0,0,.5)');
+            ctx.fillStyle=edgeShade;ctx.fillRect(0,0,W,H);
 
             const fadeIn=(v)=>Math.max(0,Math.min(1,v));
             const goldText=(text,x,y,size,opts={})=>{
@@ -7002,10 +7071,25 @@
                     // A moving metallic sweep across the letters, clipped to the name.
                     ctx.save();ctx.globalCompositeOperation='source-atop';const sx=((local*180)%(W+180))-90;const shine=ctx.createLinearGradient(sx-60,0,sx+60,0);shine.addColorStop(0,'rgba(255,255,255,0)');shine.addColorStop(.5,'rgba(255,252,225,.82)');shine.addColorStop(1,'rgba(255,255,255,0)');ctx.fillStyle=shine;ctx.fillText(line,0,0,670);ctx.restore();ctx.restore();
                 });
-                ctx.globalAlpha=p;ctx.font='700 13px Arial, sans-serif';ctx.fillStyle='#e7d19b';ctx.shadowColor='#000';ctx.shadowBlur=10;ctx.fillText(String(overrides.tagline||((sets.first||[])[0]||{}).tagline||'BUILT BY VICTORY').toUpperCase(),W/2,H*.575,650);
-                // Winner's current all-history win record (the full ranking follows in the next section).
-                const winCount=Number(overrides.careerWins!=null?overrides.careerWins:lead.careerWins!=null?lead.careerWins:lead.wins)||0;
-                ctx.font='800 20px Arial, sans-serif';ctx.fillStyle='#ffe7a0';ctx.shadowBlur=12;ctx.fillText(`${winCount} CAREER WINS`,W/2,H*.625,620);
+                ctx.globalAlpha=p;ctx.font='800 13px Arial, sans-serif';ctx.fillStyle='#d8c69b';ctx.shadowColor='#000';ctx.shadowBlur=10;ctx.fillText(String(overrides.tagline||((sets.first||[])[0]||{}).tagline||'BUILT BY VICTORY').toUpperCase(),W/2,H*.555,650);
+                // Current-session wins are the hero statistic; played matches stay secondary.
+                const sessionWins=Math.max(0,Number(overrides.wins!=null?overrides.wins:lead.wins)||0);
+                const matchCount=Math.max(0,Number(overrides.played!=null?overrides.played:lead.played)||0);
+                const careerWinCount=Math.max(0,Number(overrides.careerWins!=null?overrides.careerWins:lead.careerWins!=null?lead.careerWins:lead.wins)||0);
+                ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
+                ctx.font='1000 104px Impact, "Arial Black", Arial, sans-serif';
+                const winGrad=ctx.createLinearGradient(0,H*.585,0,H*.665);
+                winGrad.addColorStop(0,'#fff6d1');winGrad.addColorStop(.32,'#f0c75d');winGrad.addColorStop(.68,'#a66a18');winGrad.addColorStop(1,'#ffe9a1');
+                ctx.fillStyle=winGrad;ctx.shadowColor='rgba(0,0,0,.98)';ctx.shadowBlur=20;
+                ctx.lineWidth=5;ctx.strokeStyle='rgba(15,10,5,.95)';ctx.strokeText(String(sessionWins),W/2,H*.625,520);
+                ctx.fillText(String(sessionWins),W/2,H*.625,520);
+                ctx.font='900 15px Arial, sans-serif';ctx.fillStyle='#f5dfaa';ctx.shadowBlur=9;
+                ctx.fillText('WINS',W/2,H*.675,300);
+                ctx.font='800 17px Arial, sans-serif';ctx.fillStyle='#d8d9d0';ctx.shadowBlur=8;
+                ctx.fillText(`${matchCount} MATCHES`,W/2,H*.715,420);
+                ctx.font='900 18px Arial, sans-serif';ctx.fillStyle='#ffe8ae';ctx.shadowBlur=11;
+                ctx.fillText(`CAREER WINS  •  ${careerWinCount}`,W/2,H*.765,500);
+                ctx.restore();
                 ctx.restore();return;
             }
 
