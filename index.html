@@ -1493,7 +1493,58 @@
 #champion-status-capture :is(div,span,p,small,strong,b,th,td){color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:none!important}
 </style>
 
-</head>
+<style id="wesma-end-match-winner-legibility-final">
+/* End Match readability only. No score, ranking, storage, event, or Cinematic Film changes. */
+#finish-match-modal-content .wesma-champions-name{
+  display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:center!important;
+  gap:7px!important;margin:8px auto 5px!important;width:100%!important;
+  font-size:clamp(30px,8vw,48px)!important;line-height:1.04!important;font-weight:1000!important;
+  letter-spacing:.015em!important;text-align:center!important;
+}
+#finish-match-modal-content .wesma-champions-name .wesma-champions-name-text{
+  display:inline-block!important;max-width:100%!important;min-width:0!important;
+  font-size:inherit!important;line-height:inherit!important;font-weight:1000!important;
+  color:#fff4c5!important;-webkit-text-fill-color:#fff4c5!important;
+  -webkit-text-stroke:.55px #ffe6a0!important;
+  text-shadow:0 2px 0 #563609,0 4px 0 #241707,0 7px 13px #000,0 0 20px rgba(255,210,93,.85)!important;
+  overflow-wrap:anywhere!important;word-break:normal!important;
+}
+#finish-match-modal-content .wesma-champions-stat-row{
+  display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:center!important;
+  gap:7px!important;margin:5px auto 2px!important;width:100%!important;
+}
+#finish-match-modal-content .wesma-champions-wins{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  font-size:13px!important;line-height:1.15!important;font-weight:1000!important;padding:6px 10px!important;
+}
+#finish-match-modal-content .wesma-end-second-place-box{
+  min-height:0!important;height:auto!important;padding:10px 9px!important;gap:6px!important;
+}
+#finish-match-modal-content .wesma-end-second-place-box > div:nth-child(2){
+  display:block!important;width:100%!important;max-width:100%!important;
+  margin:3px auto 4px!important;padding:2px 3px!important;
+  font-size:clamp(18px,5.2vw,29px)!important;line-height:1.12!important;
+  font-weight:1000!important;letter-spacing:.01em!important;text-align:center!important;
+  color:#f2f9ff!important;-webkit-text-fill-color:#f2f9ff!important;
+  text-shadow:0 2px 0 #17344c,0 4px 9px #000,0 0 13px rgba(105,190,245,.55)!important;
+  overflow-wrap:anywhere!important;word-break:normal!important;
+}
+#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat-row{
+  display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:center!important;
+  width:100%!important;gap:8px!important;margin:5px auto 1px!important;
+}
+#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;
+  min-height:30px!important;padding:6px 10px!important;border:1px solid #77b9e3!important;border-radius:8px!important;
+  background:#020c17!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
+  font-size:clamp(12px,3.5vw,15px)!important;line-height:1.15!important;font-weight:1000!important;
+  text-align:center!important;white-space:normal!important;text-shadow:0 1px 3px #000!important;
+}
+@media(max-width:360px){
+  #finish-match-modal-content .wesma-champions-name{font-size:clamp(27px,7.6vw,34px)!important}
+  #finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat{padding:5px 7px!important}
+}
+</style></head>
 <body id="master-body-container" class="min-h-screen flex flex-col justify-between items-center p-2 select-none bg-[#fcfbf9] text-[#2c221e]">
 
     <!-- WESMA login-free device approval gate -->
