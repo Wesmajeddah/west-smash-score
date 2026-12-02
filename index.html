@@ -1331,73 +1331,42 @@
 }
 </style>
 
-<style id="wesma-requested-champions-and-podium-fix">
 
-        /* Requested compact Champions card and equal-or-smaller 2nd-place card. */
-        #finish-match-modal-content .wesma-champions-box{
-            display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;
-            gap:5px!important;padding:8px 10px!important;min-height:84px!important;
-            background:linear-gradient(145deg,#020711 0%,#07182b 54%,#03050b 100%)!important;
-            border:1.5px solid #183d62!important;border-radius:10px!important;
-            box-shadow:inset 0 0 20px rgba(0,0,0,.7),0 4px 12px rgba(0,0,0,.24)!important;
-        }
-        #finish-match-modal-content .wesma-champions-box::before,
-        #finish-match-modal-content .wesma-champions-box::after{content:none!important;animation:none!important}
-        #finish-match-modal-content .wesma-champions-box .wesma-champions-name{
-            display:block!important;width:100%!important;margin:0!important;padding:0!important;
-            font-size:clamp(13px,3.8vw,19px)!important;line-height:1.12!important;letter-spacing:.025em!important;
-            text-align:center!important;overflow:visible!important;
-        }
-        #finish-match-modal-content .wesma-champions-box .wesma-champions-name-text{
-            display:block!important;width:100%!important;overflow-wrap:anywhere!important;word-break:break-word!important;
-            color:#ff303b!important;-webkit-text-fill-color:#ff303b!important;
-            text-shadow:0 1px 0 #45080d,0 2px 8px rgba(255,0,25,.28)!important;
-            -webkit-text-stroke:.25px #ff8b91!important;
-        }
-        #finish-match-modal-content .wesma-champions-stats{
-            display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:center!important;
-            gap:5px 10px!important;width:100%!important;font-size:10px!important;line-height:1.2!important;font-weight:900!important;
-        }
-        #finish-match-modal-content .wesma-champions-wins,
-        #finish-match-modal-content .wesma-champions-matches{
-            display:inline-block!important;padding:3px 7px!important;border-radius:999px!important;
-            color:#ff7b83!important;-webkit-text-fill-color:#ff7b83!important;
-            background:rgba(1,7,17,.88)!important;border:1px solid #5e1b2b!important;
-            text-shadow:0 1px 2px #000!important;white-space:nowrap!important;
-        }
-        #finish-match-modal-content .wesma-end-second-place-box{
-            display:flex!important;flex-direction:column!important;justify-content:center!important;align-items:center!important;
-            gap:4px!important;width:100%!important;min-width:0!important;min-height:76px!important;
-            padding:7px 9px!important;max-height:84px!important;overflow:visible!important;
-            background:linear-gradient(145deg,#030914 0%,#091a2d 58%,#05070d 100%)!important;
-            border:1.5px solid #183d62!important;border-radius:10px!important;
-            box-shadow:inset 0 0 18px rgba(0,0,0,.6),0 3px 10px rgba(0,0,0,.2)!important;
-        }
-        #finish-match-modal-content .wesma-second-place-heading{
-            color:#ff7b83!important;font-size:8px!important;line-height:1.1!important;font-weight:950!important;
-            letter-spacing:.12em!important;text-transform:uppercase!important;white-space:nowrap!important;
-        }
-        #finish-match-modal-content .wesma-second-place-names{
-            display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:center!important;
-            gap:2px 7px!important;width:100%!important;min-width:0!important;max-width:100%!important;
-            color:#ff303b!important;font-weight:950!important;line-height:1.12!important;text-align:center!important;
-            overflow:visible!important;overflow-wrap:anywhere!important;word-break:break-word!important;
-        }
-        #finish-match-modal-content .wesma-second-team-name{
-            display:inline-block!important;flex:0 1 auto!important;min-width:0!important;max-width:100%!important;
-            color:#ff303b!important;overflow-wrap:anywhere!important;word-break:break-word!important;
-        }
-        #finish-match-modal-content .wesma-second-place-wins{
-            color:#ff7b83!important;font-size:9px!important;line-height:1.1!important;font-weight:900!important;
-            background:rgba(1,7,17,.88)!important;border:1px solid #5e1b2b!important;border-radius:999px!important;padding:2px 7px!important;
-        }
-        #finish-match-modal-content .wesma-end-second-place-box .dangerous-badge{max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;}
-        @media(max-width:380px){
-            #finish-match-modal-content .wesma-champions-box,#finish-match-modal-content .wesma-end-second-place-box{padding:6px 7px!important;gap:3px!important}
-            #finish-match-modal-content .wesma-champions-stats{font-size:9px!important;gap:3px 5px!important}
-        }
-
+<style id="wesma-requested-compact-champions">
+#finish-match-modal-content .wesma-champions-box{
+  padding:8px 10px 9px!important;margin:0 auto 8px!important;gap:3px!important;
+  background:radial-gradient(ellipse at 50% 0%,rgba(37,99,164,.24),transparent 52%),linear-gradient(145deg,#020712 0%,#07182b 52%,#030811 100%)!important;
+  border:1px solid #527da8!important;border-radius:10px!important;
+  box-shadow:0 5px 16px rgba(0,0,0,.42),inset 0 0 18px rgba(16,54,91,.35)!important;
+  animation:none!important;color:#f7fbff!important;
+}
+#finish-match-modal-content .wesma-champions-box::before{
+  content:""!important;inset:0!important;width:auto!important;transform:none!important;animation:none!important;opacity:.55!important;
+  background:linear-gradient(115deg,transparent 22%,rgba(132,190,255,.08) 50%,transparent 78%)!important;
+}
+#finish-match-modal-content .wesma-champions-box::after{content:none!important;animation:none!important}
+#finish-match-modal-content .wesma-champions-box .wesma-champions-title,
+#finish-match-modal-content .wesma-champions-box .wesma-history-insight{display:none!important}
+#finish-match-modal-content .wesma-champions-box .wesma-champions-name{
+  margin:0 auto 4px!important;gap:0!important;font-size:clamp(19px,5.4vw,30px)!important;line-height:1.08!important;
+  letter-spacing:.01em!important;color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:0 2px 5px #000!important;
+  background:none!important;animation:none!important;
+}
+#finish-match-modal-content .wesma-champions-box .wesma-champions-name-text{
+  color:#f5f9ff!important;-webkit-text-fill-color:#f5f9ff!important;font-weight:1000!important;
+  text-shadow:0 2px 4px #000,0 0 9px rgba(111,177,255,.32)!important;-webkit-text-stroke:.25px #d8eaff!important;
+}
+#finish-match-modal-content .wesma-champions-box .wesma-champions-line{display:none!important}
+#finish-match-modal-content .wesma-champions-stats{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:center!important;gap:6px!important}
+#finish-match-modal-content .wesma-champions-box .wesma-champions-wins,
+#finish-match-modal-content .wesma-champions-box .wesma-champions-matches{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;padding:4px 9px!important;margin:0!important;
+  border:1px solid #668db7!important;border-radius:7px!important;background:linear-gradient(180deg,#102b49,#071629)!important;
+  color:#f1f7ff!important;-webkit-text-fill-color:#f1f7ff!important;font:800 11px/1.2 Arial,sans-serif!important;
+  letter-spacing:.025em!important;text-shadow:0 1px 3px #000!important;box-shadow:none!important;animation:none!important;
+}
 </style>
+
 </head>
 <body id="master-body-container" class="min-h-screen flex flex-col justify-between items-center p-2 select-none bg-[#fcfbf9] text-[#2c221e]">
 
@@ -6604,7 +6573,7 @@
             let thirdPlaceTeams = (podiumGroups.find(group => group.rank === 3) || { teams: [] }).teams;
 
             // Keep the WESMA Winner heading clean; taglines remain visible in other views.
-            let championNamesDisplay = firstPlaceTeams.length > 0 ? firstPlaceTeams.map(t => escapeHtml(t.name || '')).join(", ") : "None";
+            let championNamesDisplay = firstPlaceTeams.length > 0 ? firstPlaceTeams.map(t => renderTeamNameWithTagline(t)).join(", ") : "None";
             let secondNamesDisplay = secondPlaceTeams.length > 0 ? secondPlaceTeams.map(t => renderTeamNameWithTagline(t)).join(", ") : "None";
             let thirdNamesDisplay = thirdPlaceTeams.length > 0 ? thirdPlaceTeams.map(t => renderTeamNameWithTagline(t)).join(", ") : "None";
 
@@ -6644,17 +6613,13 @@
                 `;
             });
 
-            const championMatches = firstPlaceTeams.length ? getTeamPlayedCount(firstPlaceTeams[0]) : 0;
-            const secondNameLength = secondPlaceTeams.reduce((sum, team) => sum + String(team.name || '').length, 0);
-            const secondNameFontSize = Math.max(8, Math.min(13, 13 - Math.max(0, secondPlaceTeams.length - 1) * 1.1 - Math.max(0, secondNameLength - 24) * 0.12));
-            const secondPlaceNamesHtml = secondPlaceTeams.length
-                ? secondPlaceTeams.map(team => `<span class="wesma-second-team-name">${renderTeamNameWithTagline(team)}</span>`).join('')
-                : '<span class="wesma-second-team-name">None</span>';
+            const championHistoryInsight = firstPlaceTeams.length ? getWinnerHistoricalInsight(firstPlaceTeams[0]) : null;
 
+            const championMatches = firstPlaceTeams.length > 0 ? getTeamPlayedCount(firstPlaceTeams[0]) : 0;
             container.innerHTML = `
-                <!-- Compact WESMA Champions: winner name, wins and matches only -->
-                <div class="wesma-champions-box border-2 rounded-xl p-2 shadow-md text-center relative overflow-hidden">
-                    <div class="wesma-champions-name finish-name-wrapper">
+                <!-- Compact WESMA Champions box: requested winner-only details -->
+                <div class="wesma-champions-box border rounded-xl p-2 text-center space-y-1 relative overflow-hidden">
+                    <div class="wesma-champions-name break-words px-1 finish-name-wrapper">
                         <span class="wesma-champions-name-text">${championNamesDisplay}</span>
                     </div>
                     <div class="wesma-champions-stats">
@@ -6663,11 +6628,19 @@
                     </div>
                 </div>
 
-                <!-- Compact 2nd place box; tied teams stay together and wrap safely -->
-                <div class="wesma-end-second-place-box rounded-xl text-center relative">
-                    <div class="wesma-second-place-heading"><i class="fa-solid fa-medal"></i> 2ND PLACE</div>
-                    <div class="wesma-second-place-names" style="font-size:${secondNameFontSize}px">${secondPlaceNamesHtml}</div>
-                    <div class="wesma-second-place-wins">🥈 Wins: ${secondWins}</div>
+                <!-- Balanced 2nd Place Section -->
+                <div class="wesma-end-second-place-box bg-gradient-to-r from-[#fcfbf9] via-white to-[#fcfbf9] border border-[#d7ccc8] rounded-xl p-2.5 shadow-2xs text-center space-y-1 relative overflow-hidden">
+                    <div class="text-[9px] text-[#5c4033] uppercase tracking-widest font-extrabold flex items-center justify-center gap-1">
+                        <i class="fa-solid fa-medal text-[#8c6239] text-xs"></i> 2nd PLACE / രണ്ടാം സ്ഥാനം
+                    </div>
+                    <div class="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-wide leading-snug break-words px-1 finish-name-wrapper">
+                        🌟 ${secondNamesDisplay} 🌟
+                    </div>
+                    <div class="inline-block">
+                        <span class="text-[9px] text-[#5c4033] font-bold bg-white px-2 py-0.5 rounded-full border border-[#d7ccc8]">
+                            🥈 Wins: ${secondWins}
+                        </span>
+                    </div>
                 </div>
 
                 <!-- 3rd Place & Defeated Team Highlight -->
@@ -7305,67 +7278,39 @@
                 ctx.shadowColor='#000';ctx.shadowBlur=12;
                 ctx.fillText('THE LEGACY • THE CHAMPION',W/2,H*.585,620);
             }
+            ctx.restore();
 
-            // FINAL PHASE 5 NAME IMPACT — yellow slow-motion, blink, side depth and fractured lettering.
-            // This is confined to the final seconds of section five.
-            const finaleStart=Math.max(0,d[4]-4.25);
-            const finaleP=clamp((local-finaleStart)/Math.max(.25,d[4]-finaleStart));
-            if(finaleP>0){
-                const slow=ease(finaleP);
-                const blinkStart=.70;
-                const blinkP=clamp((finaleP-blinkStart)/(1-blinkStart));
-                const blinkOn=blinkP<.96 ? (Math.floor(blinkP*11)%2===0) : true;
-                const scale=1.04+.48*slow;
-                const alpha=blinkOn?1:.18;
+            // FINAL SLOW-MOTION IMPACT — added only to cinematic section five.
+            // A suspended golden shockwave, delayed echo rings and feather sparks.
+            const finale=Math.max(0,Math.min(1,(local-(d[4]-1.65))/1.65));
+            if(finale>0){
+                const slow=Math.pow(finale,.62),cx=W*.5,cy=H*.455;
                 ctx.save();
-                ctx.globalAlpha=.86*slow;
-                const impactShade=ctx.createRadialGradient(W*.5,H*.46,20,W*.5,H*.46,H*.58);
-                impactShade.addColorStop(0,'rgba(0,0,0,.78)');impactShade.addColorStop(1,'rgba(0,0,0,0)');
-                ctx.fillStyle=impactShade;ctx.fillRect(0,0,W,H);
-                ctx.globalAlpha=alpha;
-                const lineFont=Math.min(112,Math.max(48,fitName(winnerName,112,650)));
-                ctx.font=`1000 ${lineFont}px Impact, 'Arial Black', Arial, sans-serif`;
-                ctx.textAlign='center';ctx.textBaseline='middle';
-                ctx.translate(W*.5,H*.455);
-                ctx.scale(scale,scale);
-                // Turn the thick lettering slightly to expose a heavy right-side edge.
-                ctx.transform(1,0,.20,1,0,0);
-                const nameWidth=Math.min(650,ctx.measureText(winnerName).width);
-                // Deep extruded side face, then beveled yellow face.
-                for(let depth=24;depth>=2;depth-=2){
-                    ctx.fillStyle=depth>14?'#160d05':(depth>7?'#5a3909':'#b77912');
-                    ctx.fillText(winnerName,depth*.72,depth*.95,650);
+                ctx.globalCompositeOperation='screen';
+                const veil=ctx.createRadialGradient(cx,cy,10,cx,cy,H*.72);
+                veil.addColorStop(0,`rgba(255,220,132,${.13*(1-slow*.45)})`);
+                veil.addColorStop(.45,`rgba(64,153,255,${.07*(1-slow)})`);
+                veil.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=veil;ctx.fillRect(0,0,W,H);
+                for(let ring=0;ring<3;ring++){
+                    const rp=Math.max(0,Math.min(1,slow-ring*.18));
+                    if(rp<=0)continue;
+                    ctx.beginPath();ctx.ellipse(cx,cy,40+rp*390,26+rp*245,-.08,0,Math.PI*2);
+                    ctx.strokeStyle=`rgba(255,${208-ring*16},${116+ring*22},${(.72-rp*.34)*(1-ring*.18)})`;
+                    ctx.lineWidth=ring===0?5:2.5;ctx.shadowColor='#f5c45d';ctx.shadowBlur=26*(1-rp*.45);ctx.stroke();
                 }
-                ctx.lineWidth=8;ctx.strokeStyle='#271603';ctx.shadowColor='#000';ctx.shadowBlur=18;
-                ctx.strokeText(winnerName,0,0,650);
-                const yellowFace=ctx.createLinearGradient(0,-lineFont*.62,0,lineFont*.62);
-                yellowFace.addColorStop(0,'#fffde0');yellowFace.addColorStop(.18,'#fff04a');
-                yellowFace.addColorStop(.42,'#ffd400');yellowFace.addColorStop(.66,'#e6a900');yellowFace.addColorStop(1,'#fff7a8');
-                ctx.fillStyle=yellowFace;ctx.shadowColor='#ffe600';ctx.shadowBlur=28;
-                ctx.fillText(winnerName,0,0,650);
-                ctx.lineWidth=1.8;ctx.strokeStyle='rgba(255,255,220,.95)';ctx.strokeText(winnerName,-1,-2,650);
-                // Realistic jagged crack crossing the face, with a dark fracture and bright edge.
-                if(finaleP>.28){
-                    const crackP=clamp((finaleP-.28)/.45);
-                    ctx.save();ctx.globalAlpha=crackP;
-                    ctx.beginPath();ctx.moveTo(-nameWidth*.38,-lineFont*.18);
-                    ctx.lineTo(-nameWidth*.25,-lineFont*.05);ctx.lineTo(-nameWidth*.17,-lineFont*.24);
-                    ctx.lineTo(-nameWidth*.06,lineFont*.02);ctx.lineTo(nameWidth*.02,-lineFont*.16);
-                    ctx.lineTo(nameWidth*.13,lineFont*.13);ctx.lineTo(nameWidth*.21,-lineFont*.02);
-                    ctx.lineTo(nameWidth*.36,lineFont*.22);
-                    ctx.lineWidth=5;ctx.strokeStyle='#1b1005';ctx.shadowColor='#000';ctx.shadowBlur=5;ctx.stroke();
-                    ctx.lineWidth=1.6;ctx.strokeStyle='#fff9b5';ctx.shadowColor='#fff06a';ctx.shadowBlur=12;ctx.stroke();
-                    // Small chips split away from the cracked gold face in slow motion.
-                    for(let shard=0;shard<7;shard++){
-                        const q=crackP*(.35+shard*.09),sx=(shard-3)*nameWidth*.075,sy=((shard%3)-1)*lineFont*.16;
-                        ctx.save();ctx.translate(sx+((shard%2)?1:-1)*q*18,sy-q*(22+shard*5));ctx.rotate((shard-3)*.16*q);
-                        ctx.fillStyle=shard%2?'#fff06a':'#b98212';ctx.beginPath();ctx.moveTo(-5,-3);ctx.lineTo(7,-1);ctx.lineTo(2,7);ctx.closePath();ctx.fill();ctx.restore();
-                    }
-                    ctx.restore();
+                // Feather-shaped fragments drift in delayed slow motion, then fade.
+                for(let i=0;i<42;i++){
+                    const seed=i*2.399963+.41,delay=(i%7)*.055,p=Math.max(0,Math.min(1,(slow-delay)/(1-delay)));
+                    if(!p)continue;
+                    const travel=p*(105+(i%8)*22),x=cx+Math.cos(seed)*travel*1.45,y=cy+Math.sin(seed)*travel*.82;
+                    ctx.save();ctx.translate(x,y);ctx.rotate(seed+p*1.1);ctx.globalAlpha=(1-p*.78)*(.42+finale*.35);
+                    ctx.fillStyle=i%3===0?'#fff4c8':(i%3===1?'#e8b84f':'#9ecbff');
+                    ctx.beginPath();ctx.moveTo(0,-10-(i%4)*2);ctx.quadraticCurveTo(5,0,0,9+(i%3));ctx.quadraticCurveTo(-4,0,0,-10-(i%4)*2);ctx.fill();ctx.restore();
                 }
+                const flash=Math.max(0,1-Math.abs(finale-.22)/.22)*.16;
+                if(flash){ctx.fillStyle=`rgba(255,239,196,${flash})`;ctx.fillRect(0,0,W,H);}
                 ctx.restore();
             }
-            ctx.restore();
         }
 
         function wesmaFilmDrawTeamRows(ctx,teams,accent,progress,top,gap){
@@ -7402,19 +7347,17 @@
                     const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
                     wesmaFilmChunks=runChunks;wesmaFilmRecorder=recorder;
                     recorder.ondataavailable=e=>{if(e.data&&e.data.size)runChunks.push(e.data);};
-                    recorder.onerror=e=>{if(status)status.textContent='Video recording error: '+(e.error&&e.error.message||'please try Chrome and keep this page open');};
                     recorder.onstop=()=>{
                         if(runChunks.length){
-                            const blob=new Blob(runChunks,{type:recorder.mimeType||mime||'video/webm'});
+                            const blob=new Blob(runChunks,{type:recorder.mimeType||'video/webm'});
                             wesmaFilmLastBlob=blob;
                             try{wesmaFilmDownloadBlob(blob);}catch(downloadError){console.error('Cinematic download failed:',downloadError);}
-                            if(status)status.textContent='Full cinematic video finalized ('+(blob.type.includes('mp4')?'MP4':'WebM')+', '+(blob.size/1024/1024).toFixed(1)+' MB). If auto-save did not start, tap DOWNLOAD CURRENT.';
-                        }else if(status)status.textContent='Video recorder returned no media data. Please try again in Chrome.';
+                            if(status)status.textContent='FULL VIDEO READY ('+(blob.type.includes('mp4')?'MP4':'WebM')+', '+(blob.size/1024/1024).toFixed(1)+' MB). Tap DOWNLOAD CURRENT if your browser did not save it automatically.';
+                        }
                         if(wesmaFilmRecorder===recorder)wesmaFilmRecorder=null;
                         stream.getTracks().forEach(track=>track.stop());
                     };
-                    // A 1-second timeslice plus an explicit final data flush prevents the last frames/audio chunk being lost.
-                    recorder.start(1000);
+                    recorder.start(250);
                 }else gain.connect(wesmaFilmAudioContext.destination);
                 wesmaFilmSource=source;
                 source.start(0,clip.start,clip.duration);
@@ -7431,10 +7374,10 @@
                         wesmaFilmFrame=0;
                         try{source.stop();}catch(e){}
                         if(wesmaFilmRecorder&&wesmaFilmRecorder.state!=='inactive'){
-                            const finalRecorder=wesmaFilmRecorder;
-                            try{if(finalRecorder.state==='recording')finalRecorder.requestData();}catch(flushError){console.warn('Final video data flush request failed:',flushError);}
-                            // Allow the final dataavailable event to arrive before stopping/finalizing the container.
-                            setTimeout(()=>{try{if(finalRecorder.state!=='inactive')finalRecorder.stop();}catch(stopError){console.error('Cinematic recorder stop failed:',stopError);}},350);
+                            const activeRecorder=wesmaFilmRecorder;
+                            if(status)status.textContent='Finalizing complete cinematic video…';
+                            try{activeRecorder.requestData();}catch(e){}
+                            setTimeout(()=>{if(activeRecorder.state!=='inactive')try{activeRecorder.stop();}catch(e){}},350);
                         }else if(status)status.textContent='Preview finished.';
                     }
                 };
