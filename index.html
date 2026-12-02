@@ -354,13 +354,13 @@
         .dance-stage-container{position:relative;width:100%;height:88px;background:radial-gradient(ellipse at 50% 0%,#fff8e8 0%,#f4e8d5 48%,#e9d7bd 100%);border:1px solid rgba(140,98,57,.45);border-radius:.85rem;overflow:hidden;box-shadow:inset 0 0 18px rgba(92,64,51,.10),0 3px 10px rgba(92,64,51,.10)}
         .dance-stage-container:before{content:"";position:absolute;left:8%;right:8%;bottom:12px;height:1px;background:linear-gradient(90deg,transparent,rgba(140,98,57,.45),transparent)}
         .dance-floor-glow{position:absolute;left:25%;right:25%;bottom:5px;height:12px;background:radial-gradient(ellipse,rgba(140,98,57,.22),transparent 70%)}
-        .victory-trophy{position:absolute;left:50%;bottom:13px;z-index:4;transform:translateX(-50%);font-size:39px;line-height:1;color:#a8793e;filter:drop-shadow(0 3px 3px rgba(92,64,51,.24));animation:wesmaTrophyGlow .72s ease-in-out infinite}
+        .victory-trophy{position:absolute;left:50%;bottom:13px;z-index:4;transform:translateX(-50%);font-size:39px;line-height:1;color:#a8793e;filter:drop-shadow(0 3px 3px rgba(92,64,51,.24));animation:wesmaTrophyGlow 1.8s ease-in-out infinite}
         .victory-racket{position:absolute;bottom:17px;width:19px;height:32px;border:2px solid rgba(140,98,57,.85);border-radius:50%;z-index:2;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45)}
         .victory-racket:after{content:"";position:absolute;width:3px;height:23px;left:6px;top:24px;border-radius:3px;background:#8c6239;transform:rotate(12deg)}
-        .victory-racket.left{left:28%;transform:rotate(-32deg);animation:wesmaRacketLeft .48s cubic-bezier(.2,.8,.2,1) infinite}
-        .victory-racket.right{right:28%;transform:rotate(32deg) scaleX(-1);animation:wesmaRacketRight .48s cubic-bezier(.2,.8,.2,1) infinite}
-        .dance-shuttlecock{position:absolute;left:50%;top:8px;z-index:5;font-size:17px;transform:translateX(-50%);animation:wesmaShuttleDance .62s cubic-bezier(.2,.8,.2,1) infinite;filter:drop-shadow(0 2px 3px rgba(92,64,51,.18));color:#8c6239}
-        .dance-sparkle{position:absolute;color:#a8793e;font-size:10px;opacity:.65;animation:wesmaSparkle .7s ease-in-out infinite}
+        .victory-racket.left{left:28%;transform:rotate(-32deg);animation:wesmaRacketLeft 2.1s ease-in-out infinite}
+        .victory-racket.right{right:28%;transform:rotate(32deg) scaleX(-1);animation:wesmaRacketRight 2.1s ease-in-out infinite}
+        .dance-shuttlecock{position:absolute;left:50%;top:8px;z-index:5;font-size:17px;transform:translateX(-50%);animation:wesmaShuttleDance 1.8s ease-in-out infinite;filter:drop-shadow(0 2px 3px rgba(92,64,51,.18));color:#8c6239}
+        .dance-sparkle{position:absolute;color:#a8793e;font-size:10px;opacity:.65;animation:wesmaSparkle 2s ease-in-out infinite}
         .dance-sparkle.one{left:13%;top:18px}.dance-sparkle.two{right:13%;top:23px;animation-delay:.7s}
         @keyframes wesmaTrophyGlow{0%,100%{transform:translateX(-50%) translateY(0) scale(1);filter:drop-shadow(0 2px 3px rgba(92,64,51,.2))}50%{transform:translateX(-50%) translateY(-4px) scale(1.08);filter:drop-shadow(0 0 9px rgba(212,175,55,.8))}}
         @keyframes wesmaRacketLeft{0%,100%{transform:rotate(-32deg) translateY(0)}50%{transform:rotate(-24deg) translateY(-4px)}}
@@ -373,22 +373,22 @@
         .real-court-lines:before{content:"";position:absolute;left:9%;right:9%;bottom:12px;height:24px;border:1px solid rgba(92,64,51,.38);border-bottom:0;border-radius:50% 50% 0 0 / 35% 35% 0 0}
         .real-net{position:absolute;left:50%;top:20px;bottom:11px;width:1px;background:rgba(92,64,51,.5);z-index:2;box-shadow:0 0 0 1px rgba(255,255,255,.22)}
         .real-net:before{content:"";position:absolute;left:-18px;right:-18px;top:0;height:20px;border-top:2px solid rgba(92,64,51,.55);border-bottom:1px solid rgba(92,64,51,.28);background:repeating-linear-gradient(90deg,transparent 0 3px,rgba(92,64,51,.12) 3px 4px),repeating-linear-gradient(0deg,transparent 0 3px,rgba(92,64,51,.12) 3px 4px)}
-        .badminton-player{position:absolute;left:31%;bottom:12px;width:30px;height:48px;z-index:4;animation:wesmaPlayerMove .46s cubic-bezier(.2,.8,.2,1) infinite}
+        .badminton-player{position:absolute;left:31%;bottom:12px;width:30px;height:48px;z-index:4;animation:wesmaPlayerMove 1.9s ease-in-out infinite}
         .player-head{position:absolute;left:11px;top:0;width:9px;height:9px;border-radius:50%;background:#2f2926;box-shadow:0 0 0 1px rgba(255,255,255,.22)}
         .player-body{position:absolute;left:10px;top:10px;width:11px;height:19px;border-radius:7px 7px 4px 4px;background:linear-gradient(90deg,#3a302c,#6a5144,#342b28);transform:rotate(8deg)}
-        .player-arm{position:absolute;left:18px;top:12px;width:20px;height:4px;border-radius:4px;background:#3d312c;transform-origin:left center;transform:rotate(-27deg);animation:wesmaPlayerArm .46s cubic-bezier(.2,.8,.2,1) infinite}
-        .player-racket{position:absolute;left:35px;top:0;width:13px;height:18px;border:2px solid #8c6239;border-radius:50%;transform:rotate(-25deg);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);animation:wesmaRacketSwing .42s cubic-bezier(.2,.8,.2,1) infinite}
+        .player-arm{position:absolute;left:18px;top:12px;width:20px;height:4px;border-radius:4px;background:#3d312c;transform-origin:left center;transform:rotate(-27deg);animation:wesmaPlayerArm 1.9s ease-in-out infinite}
+        .player-racket{position:absolute;left:35px;top:0;width:13px;height:18px;border:2px solid #8c6239;border-radius:50%;transform:rotate(-25deg);box-shadow:inset 0 0 0 1px rgba(255,255,255,.35);animation:wesmaRacketSwing 1.9s ease-in-out infinite}
         .player-racket:after{content:"";position:absolute;width:3px;height:15px;left:4px;top:15px;border-radius:3px;background:#6f4b33;transform:rotate(8deg)}
         .player-leg{position:absolute;top:27px;width:4px;height:18px;border-radius:4px;background:#342b28;transform-origin:top center}
-        .player-leg.left{left:11px;transform:rotate(17deg);animation:wesmaLegLeft .38s cubic-bezier(.2,.8,.2,1) infinite}
-        .player-leg.right{left:19px;transform:rotate(-18deg);animation:wesmaLegRight .38s cubic-bezier(.2,.8,.2,1) infinite}
-        .real-shuttle{position:absolute;left:63%;top:13px;z-index:5;color:#f5f0eb;font-size:13px;filter:drop-shadow(0 2px 2px rgba(44,34,30,.45));animation:wesmaRealShuttle .58s cubic-bezier(.45,.05,.55,.95) infinite}
+        .player-leg.left{left:11px;transform:rotate(17deg);animation:wesmaLegLeft 1.9s ease-in-out infinite}
+        .player-leg.right{left:19px;transform:rotate(-18deg);animation:wesmaLegRight 1.9s ease-in-out infinite}
+        .real-shuttle{position:absolute;left:63%;top:13px;z-index:5;color:#f5f0eb;font-size:13px;filter:drop-shadow(0 2px 2px rgba(44,34,30,.45));animation:wesmaRealShuttle 1.9s cubic-bezier(.45,.05,.55,.95) infinite}
         .real-shuttle:after{content:"";position:absolute;width:24px;height:1px;right:7px;top:7px;background:linear-gradient(90deg,rgba(140,98,57,0),rgba(140,98,57,.65));transform:rotate(-18deg);transform-origin:right center}
-        @keyframes wesmaPlayerMove{0%,100%{transform:translate(-3px,0) rotate(-2deg)}22%{transform:translate(9px,-7px) rotate(-10deg)}48%{transform:translate(-10px,-3px) rotate(8deg)}72%{transform:translate(6px,-9px) rotate(-7deg)}}
-        @keyframes wesmaPlayerArm{0%,100%{transform:rotate(-27deg)}22%{transform:rotate(-68deg)}48%{transform:rotate(12deg)}72%{transform:rotate(-58deg)}}
-        @keyframes wesmaRacketSwing{0%,100%{transform:rotate(-25deg)}22%{transform:rotate(-65deg) translateY(-5px)}48%{transform:rotate(18deg) translateY(2px)}72%{transform:rotate(-52deg) translateY(-4px)}}
-        @keyframes wesmaLegLeft{0%,100%{transform:rotate(17deg)}25%{transform:rotate(48deg) translateX(5px)}50%{transform:rotate(-28deg) translateX(-5px)}75%{transform:rotate(38deg) translateX(4px)}}
-        @keyframes wesmaLegRight{0%,100%{transform:rotate(-18deg)}25%{transform:rotate(-42deg) translateX(-5px)}50%{transform:rotate(32deg) translateX(5px)}75%{transform:rotate(-38deg) translateX(-4px)}}
+        @keyframes wesmaPlayerMove{0%,100%{transform:translate(0,0) rotate(0)}45%{transform:translate(5px,-2px) rotate(-3deg)}65%{transform:translate(2px,-1px) rotate(2deg)}}
+        @keyframes wesmaPlayerArm{0%,100%{transform:rotate(-27deg)}45%{transform:rotate(-50deg)}65%{transform:rotate(-8deg)}}
+        @keyframes wesmaRacketSwing{0%,100%{transform:rotate(-25deg)}45%{transform:rotate(-48deg) translateY(-2px)}65%{transform:rotate(5deg)}}
+        @keyframes wesmaLegLeft{0%,100%{transform:rotate(17deg)}50%{transform:rotate(29deg)}}
+        @keyframes wesmaLegRight{0%,100%{transform:rotate(-18deg)}50%{transform:rotate(-34deg)}}
         @keyframes wesmaRealShuttle{0%{left:62%;top:15px;transform:rotate(-15deg) scale(.9)}45%{left:50%;top:7px;transform:rotate(18deg) scale(1)}70%{left:39%;top:23px;transform:rotate(42deg) scale(.82)}100%{left:62%;top:15px;transform:rotate(-15deg) scale(.9)}}
 
         #fireworks-container {
@@ -1238,35 +1238,6 @@
               linear-gradient(120deg,transparent 30%,rgba(255,255,255,.12) 48%,rgba(255,218,125,.26) 52%,transparent 68%),
               repeating-linear-gradient(135deg,transparent 0 34px,rgba(255,255,255,.035) 35px 36px) !important;
         }
-
-
-/* FINAL USER FIX: compact 2nd-place podium with unmistakable stat contrast. */
-#finish-match-modal-content .wesma-end-second-place-box{
-  height:auto!important;min-height:0!important;padding:5px 7px!important;margin:0!important;
-  gap:2px!important;border-radius:12px!important;
-}
-#finish-match-modal-content .wesma-end-second-place-box > div:first-child{
-  margin:0!important;padding:0!important;font-size:9px!important;line-height:1.15!important;
-}
-#finish-match-modal-content .wesma-end-second-place-box > div:nth-child(2){
-  display:block!important;margin:1px auto!important;padding:1px 2px!important;
-  border:0!important;background:transparent!important;border-radius:0!important;
-  font-size:clamp(12px,3.25vw,15px)!important;line-height:1.12!important;
-  letter-spacing:0!important;text-shadow:0 1px 2px #000!important;
-}
-#finish-match-modal-content .wesma-second-team-divider{
-  display:inline!important;margin:0 5px!important;font-size:11px!important;line-height:1!important;
-}
-#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat-row{
-  margin:1px 0 0!important;gap:5px!important;min-height:0!important;
-}
-#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat{
-  display:inline-flex!important;padding:4px 8px!important;min-height:0!important;
-  background:#020c17!important;color:#fff!important;-webkit-text-fill-color:#fff!important;
-  border:1px solid #d6ad4d!important;font-size:10px!important;font-weight:950!important;
-  line-height:1.1!important;opacity:1!important;text-shadow:0 1px 2px #000!important;
-}
-#finish-match-modal-content .wesma-end-second-place-box .wesma-second-stat-matches{border-color:#78b9e3!important}
 
 </style>
 
@@ -6666,7 +6637,7 @@
 
             // Keep the WESMA Winner heading clean; taglines remain visible in other views.
             let championNamesDisplay = firstPlaceTeams.length > 0 ? firstPlaceTeams.map(t => renderTeamNameWithTagline(t)).join(", ") : "None";
-            let secondNamesDisplay = secondPlaceTeams.length > 0 ? secondPlaceTeams.map(t => renderTeamNameWithTagline(t)).join(' <span class="wesma-second-team-divider">•</span> ') : "None";
+            let secondNamesDisplay = secondPlaceTeams.length > 0 ? secondPlaceTeams.map(t => renderTeamNameWithTagline(t)).join('<br><span class=\"wesma-second-team-divider\">•</span><br>') : "None";
             let thirdNamesDisplay = thirdPlaceTeams.length > 0 ? thirdPlaceTeams.map(t => renderTeamNameWithTagline(t)).join(", ") : "None";
 
             let firstWins = firstPlaceTeams.length > 0 ? firstPlaceTeams[0].wins : 0;
@@ -6736,8 +6707,8 @@
                         ${secondNamesDisplay}
                     </div>
                     <div class="wesma-podium-stat-row">
-                        <span class="wesma-podium-stat wesma-second-stat-wins" style="background:#020c17!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border-color:#d6ad4d!important;opacity:1!important;">🏆 WINS: ${secondWins}</span>
-                        <span class="wesma-podium-stat wesma-second-stat-matches" style="background:#020c17!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border-color:#78b9e3!important;opacity:1!important;">🏸 MATCHES: ${secondMatches}</span>
+                        <span class="wesma-podium-stat">🏆 WINS: ${secondWins}</span>
+                        <span class="wesma-podium-stat">🏸 MATCHES: ${secondMatches}</span>
                     </div>
                 </div>
 
@@ -7111,7 +7082,7 @@
         // Cinematic finale: a slow-motion, four-player doubles rally painted behind the winner.
         // This is a layered canvas scene, so it is recorded into the same exported film.
         function wesmaFilmDrawDoublesRally(ctx,local){
-            const W=720,H=1280,t=Math.max(0,local),slow=t*1.18;
+            const W=720,H=1280,t=Math.max(0,local),slow=t*.42;
             ctx.save();
             const arena=ctx.createLinearGradient(0,0,0,H);
             arena.addColorStop(0,'#030914');arena.addColorStop(.42,'#102638');arena.addColorStop(.72,'#142d3b');arena.addColorStop(1,'#03080f');
@@ -7155,7 +7126,7 @@
             // Four doubles players: body gradients, jointed limbs, kit, racket and footwork.
             const drawPlayer=(x,y,scale,side,phase,pose)=>{
                 ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
-                const move=Math.sin(slow*4.2+phase),lunge=Math.max(0,Math.sin(slow*3.6+phase+.7));
+                const move=Math.sin(slow*2.4+phase),lunge=Math.max(0,Math.sin(slow*2.0+phase+.7));
                 const lean=pose==='smash'?-0.18:pose==='lunge'?0.16:move*.055;
                 // ground shadow
                 ctx.fillStyle='rgba(0,0,0,.42)';ctx.beginPath();ctx.ellipse(0,3,38,10,0,0,Math.PI*2);ctx.fill();
@@ -7192,7 +7163,7 @@
             drawPlayer(205,555,.92,1,1.1,'smash');
             drawPlayer(500,545,.88,1,3.0,'lunge');
             // Shuttlecock travels across the doubles court in slow motion with a short feather trail.
-            const u=(slow*.58)%1,curve=Math.sin(u*Math.PI);
+            const u=(slow*.22)%1,curve=Math.sin(u*Math.PI);
             const sx=115+u*490,sy=520-curve*235+Math.sin(slow*1.4)*16;
             ctx.save();ctx.translate(sx,sy);ctx.rotate(-.55+u*1.15);
             ctx.strokeStyle='rgba(255,255,255,.8)';ctx.lineWidth=2;
@@ -7206,37 +7177,6 @@
             const vignette=ctx.createRadialGradient(W/2,H*.55,180,W/2,H*.55,H*.72);vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(0,0,0,.62)');
             ctx.fillStyle=vignette;ctx.fillRect(0,0,W,H);
             ctx.restore();
-        }
-
-        // Fast, forceful champion dance accent for the final cinematic section.
-        // Drawn as a shadow performer with sharp arm hits, wide steps and stomp sparks.
-        function wesmaFilmDrawPowerDance(ctx,local){
-            const W=720,H=1280,beat=local*10.5,phase=Math.floor(beat)%4,frac=beat-Math.floor(beat);
-            const smooth=frac*frac*(3-2*frac),cx=W*.5,ground=H*.82;
-            const leftStep=[-42,28,52,-24][phase]*(1-smooth)+[-42,28,52,-24][(phase+1)%4]*smooth;
-            const rightStep=[38,-46,-18,54][phase]*(1-smooth)+[38,-46,-18,54][(phase+1)%4]*smooth;
-            const armL=[-1.65,-.35,-2.25,-.8][phase]*(1-smooth)+[-1.65,-.35,-2.25,-.8][(phase+1)%4]*smooth;
-            const armR=[-.9,-2.1,-.25,-1.8][phase]*(1-smooth)+[-.9,-2.1,-.25,-1.8][(phase+1)%4]*smooth;
-            const bounce=Math.abs(Math.sin(beat*Math.PI))*18;
-            ctx.save();ctx.globalAlpha=.78;ctx.translate(cx,ground-bounce);
-            ctx.fillStyle='rgba(0,0,0,.48)';ctx.beginPath();ctx.ellipse(0,8,118,22,0,0,Math.PI*2);ctx.fill();
-            const gold=ctx.createLinearGradient(-70,-210,70,0);gold.addColorStop(0,'#f8e7a0');gold.addColorStop(.5,'#b78325');gold.addColorStop(1,'#51370d');
-            ctx.strokeStyle=gold;ctx.lineCap='round';ctx.lineJoin='round';ctx.shadowColor='rgba(231,177,54,.55)';ctx.shadowBlur=18;
-            // torso + head
-            ctx.lineWidth=34;ctx.beginPath();ctx.moveTo(0,-172);ctx.lineTo(Math.sin(beat*1.4)*13,-82);ctx.stroke();
-            ctx.fillStyle='#080d14';ctx.beginPath();ctx.arc(Math.sin(beat)*7,-205,24,0,Math.PI*2);ctx.fill();ctx.strokeStyle=gold;ctx.lineWidth=4;ctx.stroke();
-            // strong arms swing through four punchy dance poses
-            const drawArm=(side,a)=>{ctx.save();ctx.rotate(a*side);ctx.strokeStyle=gold;ctx.lineWidth=24;ctx.beginPath();ctx.moveTo(side*8,-158);ctx.lineTo(side*58,-128);ctx.lineTo(side*86,-174);ctx.stroke();ctx.restore();};
-            drawArm(-1,armL);drawArm(1,armR);
-            // wide, sharp footwork / stomps
-            ctx.strokeStyle='#090e16';ctx.lineWidth=28;ctx.beginPath();ctx.moveTo(-8,-82);ctx.lineTo(leftStep,-34);ctx.lineTo(leftStep-18,0);ctx.moveTo(8,-82);ctx.lineTo(rightStep,-35);ctx.lineTo(rightStep+22,0);ctx.stroke();
-            ctx.strokeStyle=gold;ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(leftStep-30,1);ctx.lineTo(leftStep+8,1);ctx.moveTo(rightStep+4,1);ctx.lineTo(rightStep+42,1);ctx.stroke();
-            ctx.restore();
-            // brief floor-hit sparks on every strong beat
-            const hit=1-Math.abs(frac-.18)/.18;
-            if(hit>0){ctx.save();ctx.globalAlpha=Math.max(0,hit)*.85;ctx.strokeStyle='#f6cf62';ctx.lineWidth=3;ctx.shadowColor='#f6cf62';ctx.shadowBlur=12;
-                const footX=cx+(phase%2?rightStep:leftStep),y=ground+4;
-                for(let i=0;i<7;i++){const a=i*Math.PI*2/7;ctx.beginPath();ctx.moveTo(footX,y);ctx.lineTo(footX+Math.cos(a)*(18+hit*22),y+Math.sin(a)*(8+hit*16));ctx.stroke();}ctx.restore();}
         }
 
         function wesmaFilmDraw(ctx,elapsed){
@@ -7444,8 +7384,6 @@
 
             // Realistic-cinematic doubles action is the final scene's moving background.
             wesmaFilmDrawDoublesRally(ctx,local);
-            // Fast champion dance accent: hard hits, wide steps and stomp sparks.
-            wesmaFilmDrawPowerDance(ctx,local);
             // Thunderstorm lighting and a sharp lightning strike.
             ctx.save();
             const stormAlpha=.12+.13*Math.sin(local*5.1);
