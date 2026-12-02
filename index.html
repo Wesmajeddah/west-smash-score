@@ -1397,6 +1397,37 @@
   font-size:8px!important;font-weight:900!important;line-height:1.15!important;
   white-space:normal!important;text-align:center!important;
 }
+
+/* Screenshot correction: ensure the tied 2nd-place teams are unmistakably readable. */
+#finish-match-modal-content .wesma-end-second-place-box {
+  min-height:0!important;height:auto!important;padding:9px 8px!important;
+  background:linear-gradient(145deg,#061426,#0b2237,#050d19)!important;
+  border:1px solid #78b9e4!important;box-shadow:0 4px 14px rgba(0,0,0,.28)!important;
+  color:#f4fbff!important;gap:5px!important;
+}
+#finish-match-modal-content .wesma-end-second-place-box > div:nth-child(2) {
+  display:block!important;width:100%!important;max-width:100%!important;
+  margin:3px auto!important;padding:7px 5px!important;border-radius:9px!important;
+  background:rgba(15,43,66,.96)!important;border:1px solid rgba(125,190,230,.42)!important;
+  color:#ffffff!important;-webkit-text-fill-color:#ffffff!important;
+  font-size:clamp(13px,3.8vw,17px)!important;font-weight:950!important;
+  line-height:1.35!important;letter-spacing:.025em!important;text-shadow:0 1px 4px #000!important;
+  opacity:1!important;visibility:visible!important;overflow:visible!important;
+  white-space:normal!important;word-break:normal!important;overflow-wrap:anywhere!important;
+}
+#finish-match-modal-content .wesma-end-second-place-box > div:nth-child(2) * {
+  color:#f4fbff!important;-webkit-text-fill-color:#f4fbff!important;
+  opacity:1!important;visibility:visible!important;text-shadow:0 1px 3px #000!important;
+}
+#finish-match-modal-content .wesma-second-team-divider {
+  display:inline-block!important;margin:1px 0!important;color:#73c7ff!important;
+  -webkit-text-fill-color:#73c7ff!important;font-size:10px!important;line-height:1!important;
+}
+#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat-row {margin-top:2px!important;gap:6px!important}
+#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat {
+  font-size:10px!important;padding:5px 8px!important;border-color:#77b9e3!important;
+  background:#020c17!important;color:#ffffff!important;-webkit-text-fill-color:#ffffff!important;
+}
 </style>
 
 </head>
@@ -6606,7 +6637,7 @@
 
             // Keep the WESMA Winner heading clean; taglines remain visible in other views.
             let championNamesDisplay = firstPlaceTeams.length > 0 ? firstPlaceTeams.map(t => renderTeamNameWithTagline(t)).join(", ") : "None";
-            let secondNamesDisplay = secondPlaceTeams.length > 0 ? secondPlaceTeams.map(t => renderTeamNameWithTagline(t)).join(", ") : "None";
+            let secondNamesDisplay = secondPlaceTeams.length > 0 ? secondPlaceTeams.map(t => renderTeamNameWithTagline(t)).join('<br><span class=\"wesma-second-team-divider\">•</span><br>') : "None";
             let thirdNamesDisplay = thirdPlaceTeams.length > 0 ? thirdPlaceTeams.map(t => renderTeamNameWithTagline(t)).join(", ") : "None";
 
             let firstWins = firstPlaceTeams.length > 0 ? firstPlaceTeams[0].wins : 0;
@@ -6673,9 +6704,9 @@
                         <i class="fa-solid fa-medal text-[#8c6239] text-xs"></i> 2nd PLACE / രണ്ടാം സ്ഥാനം
                     </div>
                     <div class="text-xs sm:text-sm font-black text-slate-800 uppercase tracking-wide leading-snug break-words px-1 finish-name-wrapper">
-                        🌟 ${secondNamesDisplay} 🌟
+                        ${secondNamesDisplay}
                     </div>
-                    <div class="inline-block">
+                    <div class="wesma-podium-stat-row">
                         <span class="wesma-podium-stat">🏆 WINS: ${secondWins}</span>
                         <span class="wesma-podium-stat">🏸 MATCHES: ${secondMatches}</span>
                     </div>
