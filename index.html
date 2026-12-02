@@ -1493,16 +1493,11 @@
 #champion-status-capture :is(div,span,p,small,strong,b,th,td){color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:none!important}
 </style>
 
-<style id="wesma-requested-endmatch-letterdance-refinement">
-/* Requested End Match text contrast only; no layout or data logic changes. */
-#finish-match-modal-content .wesma-champions-box .wesma-champions-name,
-#finish-match-modal-content .wesma-champions-box .wesma-champions-name-text{color:#050505!important;-webkit-text-fill-color:#050505!important;font-weight:1000!important;text-shadow:0 1px 0 rgba(255,255,255,.18)!important;-webkit-text-stroke:0!important}
-#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat,
-#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat *,
-#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat-row,
-#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat-row *{color:#000!important;-webkit-text-fill-color:#000!important;text-shadow:none!important;font-weight:1000!important}
-</style>
-</head>
+\n<style id="wesma-requested-winner-and-second-place-text-colors">
+/* Requested text-only refinements, limited to End Match. */
+#finish-match-modal-content .wesma-champions-name-text{color:#050505!important;-webkit-text-fill-color:#050505!important;background:none!important;background-image:none!important;-webkit-background-clip:border-box!important;background-clip:border-box!important;font-weight:1000!important;text-shadow:none!important;-webkit-text-stroke:0!important;filter:none!important}
+#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat,#finish-match-modal-content .wesma-end-second-place-box .wesma-podium-stat *{color:#000!important;-webkit-text-fill-color:#000!important;font-weight:900!important;text-shadow:none!important}
+</style>\n</head>
 <body id="master-body-container" class="min-h-screen flex flex-col justify-between items-center p-2 select-none bg-[#fcfbf9] text-[#2c221e]">
 
     <!-- WESMA login-free device approval gate -->
@@ -6870,7 +6865,7 @@
                                     <label class="text-[9px] text-slate-200">Winner hold <input data-wesma-scene-duration="2" type="number" min="1.5" max="12" step="0.25" value="4.45" class="w-full rounded bg-white p-1 text-slate-900"></label>
                                     <label class="text-[9px] text-slate-200">History ranking <input data-wesma-scene-duration="3" type="number" min="1.5" max="12" step="0.25" value="2.0" class="w-full rounded bg-white p-1 text-slate-900"></label>
                                     <label class="text-[9px] text-amber-200 font-bold">Thunder winner finale <input data-wesma-scene-duration="4" type="number" min="3" max="12" step="0.25" value="6.5" class="w-full rounded bg-white p-1 text-slate-900"></label>
-                                    <label class="text-[9px] text-amber-200 font-bold">Winner Letter Dance (Part 6) <input data-wesma-scene-duration="5" type="number" min="3" max="12" step="0.25" value="6.8" class="w-full rounded bg-white p-1 text-slate-900"></label>
+                                    <label class="text-[9px] text-amber-200 font-bold">Mars shuttle impact & name assembly <input data-wesma-scene-duration="5" type="number" min="3" max="12" step="0.25" value="7.5" class="w-full rounded bg-white p-1 text-slate-900"></label>
                                 </div>
                                 <div class="text-[9px] font-bold text-amber-200">ATTACHED REFERENCE BACKGROUND • ORIGINAL FORMAT • NO BLUR / NO INSET FRAME</div>
                             </div>
@@ -6954,7 +6949,7 @@
         let wesmaFilmBg = null;
         let wesmaFilmLastBlob = null;
         let wesmaFilmPaused = false, wesmaFilmPauseStarted = 0, wesmaFilmPausedTotal = 0;
-        let wesmaFilmSceneDurations = [5.4,4.45,4.45,2.0,6.5,6.8];
+        let wesmaFilmSceneDurations = [5.4,4.45,4.45,2.0,6.5,7.5];
         let wesmaFilmBlurEnabled = true;
         window.wesmaFilmTextOverrides = {};
         const WESMA_CINEMATIC_SCENES = [
@@ -7027,8 +7022,8 @@
             if(reset)reset.addEventListener('click',()=>{
                 wesmaFilmStop();wesmaFilmAudioBuffer=null;wesmaFilmLastBlob=null;window.wesmaFilmTextOverrides={};
                 if(file)file.value='';if(start)start.value='0';if(end){end.value='0';end.max='0';}
-                wesmaFilmSceneDurations=[5.4,4.45,4.45,2.0,6.5,6.8];
-                document.querySelectorAll('[data-wesma-scene-duration]').forEach(input=>input.value=String([5.4,4.45,4.45,2.0,6.5,6.8][Number(input.dataset.wesmaSceneDuration)]||2));
+                wesmaFilmSceneDurations=[5.4,4.45,4.45,2.0,6.5,7.5];
+                document.querySelectorAll('[data-wesma-scene-duration]').forEach(input=>input.value=String([5.4,4.45,4.45,2.0,6.5,7.5][Number(input.dataset.wesmaSceneDuration)]||2));
                 const blur=document.getElementById('wesma-film-blur');if(blur){blur.checked=true;wesmaFilmBlurEnabled=true;}
                 const first=window.wesmaFilmRankings&&window.wesmaFilmRankings.first&&window.wesmaFilmRankings.first[0]||{};
                 const editName=document.getElementById('wesma-film-edit-name'),editTagline=document.getElementById('wesma-film-edit-tagline');
@@ -7272,14 +7267,109 @@
             ctx.restore();
         }
 
+
+        function wesmaFilmDrawMarsImpact(ctx,local,name){
+            const W=720,H=1280,t=Math.max(0,local),clamp=v=>Math.max(0,Math.min(1,v));
+            const ease=v=>{v=clamp(v);return v<.5?4*v*v*v:1-Math.pow(-2*v+2,3)/2;};
+            ctx.clearRect(0,0,W,H);
+            const space=ctx.createLinearGradient(0,0,W,H);
+            space.addColorStop(0,'#02050d');space.addColorStop(.48,'#101523');space.addColorStop(1,'#03060b');
+            ctx.fillStyle=space;ctx.fillRect(0,0,W,H);
+            // Distant stars, stable between exported frames.
+            for(let i=0;i<145;i++){
+                const x=(i*137.5+19)%W,y=(i*239.7+31)%H;
+                ctx.globalAlpha=.18+((i*7)%10)/16;ctx.fillStyle=i%7===0?'#ffdca0':'#d9e7ff';
+                ctx.fillRect(x,y,1+(i%3===0),1+(i%3===0));
+            }
+            ctx.globalAlpha=1;
+            // Mars in the upper-right: red planetary disc and atmospheric rim.
+            const marsX=570,marsY=190,marsR=112;
+            const marsGlow=ctx.createRadialGradient(marsX,marsY,marsR*.55,marsX,marsY,marsR*1.65);
+            marsGlow.addColorStop(0,'rgba(255,100,47,.30)');marsGlow.addColorStop(1,'rgba(255,70,30,0)');
+            ctx.fillStyle=marsGlow;ctx.fillRect(marsX-marsR*2,marsY-marsR*2,marsR*4,marsR*4);
+            const mars=ctx.createRadialGradient(marsX-35,marsY-42,8,marsX,marsY,marsR);
+            mars.addColorStop(0,'#ffb17b');mars.addColorStop(.38,'#d95c35');mars.addColorStop(.78,'#87321f');mars.addColorStop(1,'#32131a');
+            ctx.fillStyle=mars;ctx.beginPath();ctx.arc(marsX,marsY,marsR,0,Math.PI*2);ctx.fill();
+            ctx.save();ctx.beginPath();ctx.arc(marsX,marsY,marsR,0,Math.PI*2);ctx.clip();
+            ctx.fillStyle='rgba(39,14,18,.42)';
+            for(let i=0;i<18;i++){const x=marsX-100+(i*47)%200,y=marsY-100+(i*71)%200,r=8+(i*13)%27;ctx.beginPath();ctx.ellipse(x,y,r,r*.58,(i%6)*.3,0,Math.PI*2);ctx.fill();}
+            ctx.restore();
+            ctx.strokeStyle='rgba(255,178,120,.8)';ctx.lineWidth=3;ctx.beginPath();ctx.arc(marsX,marsY,marsR+2,-1.1,.9);ctx.stroke();
+            ctx.textAlign='center';ctx.font='900 20px Impact,Arial Black,sans-serif';ctx.fillStyle='#ffb58b';ctx.shadowColor='#ff4f24';ctx.shadowBlur=16;ctx.fillText('MARS',marsX,marsY+marsR+36);ctx.shadowBlur=0;
+
+            // Court silhouette and impact target.
+            const horizon=H*.72;
+            const floor=ctx.createLinearGradient(0,horizon,0,H);floor.addColorStop(0,'#14202b');floor.addColorStop(1,'#02050a');
+            ctx.fillStyle=floor;ctx.fillRect(0,horizon,W,H-horizon);
+            ctx.strokeStyle='rgba(218,190,130,.22)';ctx.lineWidth=2;
+            ctx.beginPath();ctx.moveTo(80,horizon+55);ctx.lineTo(W-80,horizon+55);ctx.moveTo(130,horizon+55);ctx.lineTo(40,H-60);ctx.moveTo(W-130,horizon+55);ctx.lineTo(W-40,H-60);ctx.stroke();
+            const impactX=W*.5,impactY=H*.70;
+            const arrival=ease(t/2.35),impact=clamp((t-2.15)/.42),blast=clamp((t-2.38)/.58),assemble=ease((t-3.0)/2.2),hold=clamp((t-5.5)/1.5);
+            // Shuttlecock flight: cork, feather cone and rotating feather ribs.
+            const sx=marsX-8+(impactX-(marsX-8))*arrival,sy=marsY+marsR*.55+(impactY-(marsY+marsR*.55))*arrival;
+            const shuttleScale=.28+arrival*2.15,rotation=-.55+arrival*1.7;
+            ctx.save();ctx.translate(sx,sy);ctx.rotate(rotation);ctx.scale(shuttleScale,shuttleScale);
+            ctx.globalAlpha=1-impact*.9;
+            ctx.strokeStyle='rgba(255,228,180,.8)';ctx.lineWidth=2;ctx.shadowColor='#ffb14a';ctx.shadowBlur=18;
+            ctx.beginPath();ctx.moveTo(-6,-6);ctx.lineTo(-78,-28);ctx.lineTo(-72,28);ctx.closePath();ctx.stroke();
+            ctx.fillStyle='#fff6dc';ctx.beginPath();ctx.moveTo(-8,-8);ctx.lineTo(-78,-28);ctx.lineTo(-67,-10);ctx.lineTo(-72,28);ctx.lineTo(-5,7);ctx.closePath();ctx.fill();
+            ctx.strokeStyle='#c9a66d';ctx.lineWidth=2;for(let k=0;k<6;k++){ctx.beginPath();ctx.moveTo(-8,0);ctx.lineTo(-70,-25+k*10);ctx.stroke();}
+            ctx.fillStyle='#d8a36a';ctx.beginPath();ctx.ellipse(0,0,17,12,.15,0,Math.PI*2);ctx.fill();
+            ctx.fillStyle='#fff0c2';ctx.beginPath();ctx.ellipse(3,-2,10,7,.15,0,Math.PI*2);ctx.fill();ctx.restore();
+            // Long fiery trail behind the arriving shuttle.
+            if(arrival<1){ctx.save();ctx.globalAlpha=(1-arrival)*.85;ctx.strokeStyle='#ff9d3d';ctx.lineWidth=5+arrival*9;ctx.shadowColor='#ff6a21';ctx.shadowBlur=24;ctx.beginPath();ctx.moveTo(sx-30,sy+8);ctx.lineTo(sx-170-arrival*80,sy-70-arrival*150);ctx.stroke();ctx.restore();}
+            // Impact flash, radial rings, fiery sparks and debris.
+            if(impact>0){
+                ctx.save();ctx.globalAlpha=(1-impact)*.85;ctx.fillStyle='#fff4d0';ctx.fillRect(0,0,W,H);ctx.restore();
+                for(let ring=0;ring<4;ring++){const radius=impact*(120+ring*90);ctx.strokeStyle=`rgba(255,${180-ring*24},${75-ring*12},${(1-impact)*.72})`;ctx.lineWidth=7-ring;ctx.beginPath();ctx.ellipse(impactX,impactY,radius,radius*.48,0,0,Math.PI*2);ctx.stroke();}
+                for(let i=0;i<92;i++){const a=i*2.399963,dist=blast*(90+(i%13)*22),px=impactX+Math.cos(a)*dist,py=impactY+Math.sin(a)*dist*.72;
+                    ctx.globalAlpha=(1-blast*.72);ctx.fillStyle=i%4===0?'#fff3b0':(i%4===1?'#ff7a24':(i%4===2?'#c7d9ed':'#c68a38'));
+                    ctx.save();ctx.translate(px,py);ctx.rotate(a+t*1.8);ctx.fillRect(-3,-2,7+(i%5)*2,4+(i%3)*2);ctx.restore();}
+                ctx.globalAlpha=1;
+            }
+            // Name fragments: each letter starts as separated shards, then flies in
+            // from a different vector and locks into one oversized metallic title.
+            const letters=Array.from(String(name||'WESMA CHAMPION').replace(/\s+/g,' ').trim());
+            const size=letters.length>15?66:(letters.length>10?82:104),spacing=letters.length>15?2:4;
+            ctx.font=`1000 ${size}px Impact, 'Arial Black', sans-serif`;
+            const widths=letters.map(ch=>ctx.measureText(ch).width);
+            const total=widths.reduce((a,b)=>a+b,0)+Math.max(0,letters.length-1)*spacing;
+            const scale=Math.min(1,620/Math.max(1,total));
+            let cursor=-total*scale/2;
+            letters.forEach((ch,i)=>{
+                const cw=widths[i]*scale,x=cursor+cw/2;cursor+=cw+spacing*scale;
+                const seed=i*31+11,dir=i%2?-1:1;
+                const fromX=dir*(W*.65+(seed%7)*24),fromY=(seed%2?-1:1)*(H*.25+(seed%5)*45);
+                const f=ease((t-(i%4)*.06-3.0)/2.2),scatter=(1-f)*(100+(seed%5)*35);
+                const xx=impactX+x+fromX*(1-f)+Math.cos(seed*1.4+t*2)*scatter;
+                const yy=impactY-H*.12+Math.sin(seed*1.9+t*2.2)*scatter+fromY*(1-f);
+                const rot=(1-f)*dir*(1.1+(seed%4)*.4)+Math.sin(t*3+seed)*.25*(1-f);
+                ctx.save();ctx.translate(xx,yy);ctx.rotate(rot);ctx.scale(scale*(.72+.28*f),scale*(.72+.28*f));
+                // scattered shards around each glyph, gradually sealing together
+                for(let shard=0;shard<5;shard++){
+                    const a=seed+shard*2.4,dist=(1-f)*(26+shard*13);
+                    ctx.save();ctx.translate(Math.cos(a)*dist,Math.sin(a)*dist);
+                    ctx.rotate((1-f)*(a*.35));ctx.fillStyle=shard%2?'#c47a22':'#ffe7a0';
+                    ctx.beginPath();ctx.moveTo(-9,-15);ctx.lineTo(12,-7);ctx.lineTo(4,18);ctx.closePath();ctx.fill();ctx.restore();
+                }
+                ctx.font=`1000 ${size}px Impact, 'Arial Black', sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+                ctx.lineWidth=7;ctx.strokeStyle='#1a0d03';ctx.shadowColor='#ff8b20';ctx.shadowBlur=22;ctx.strokeText(ch,0,0);
+                const face=ctx.createLinearGradient(0,-size*.6,0,size*.6);face.addColorStop(0,'#fffbe0');face.addColorStop(.2,'#ffd66e');face.addColorStop(.45,'#b56e1b');face.addColorStop(.62,'#fff0a8');face.addColorStop(.82,'#78400d');face.addColorStop(1,'#ffe8a0');
+                ctx.fillStyle=face;ctx.fillText(ch,0,0);ctx.lineWidth=1.5;ctx.strokeStyle='rgba(255,247,210,.9)';ctx.strokeText(ch,-1,-1);ctx.restore();
+            });
+            if(t>3.0){ctx.globalAlpha=hold;ctx.textAlign='center';ctx.font='900 17px Arial,sans-serif';ctx.fillStyle='#ffe6a0';ctx.shadowColor='#000';ctx.shadowBlur=12;ctx.fillText('FROM MARS • FORGED IN VICTORY',W/2,H*.83,650);}
+            // dark vignette
+            const vignette=ctx.createRadialGradient(W/2,H/2,200,W/2,H/2,H*.78);vignette.addColorStop(0,'rgba(0,0,0,0)');vignette.addColorStop(1,'rgba(0,0,0,.58)');ctx.fillStyle=vignette;ctx.fillRect(0,0,W,H);
+            ctx.globalAlpha=1;
+        }
+
         function wesmaFilmDraw(ctx,elapsed){
             const W=720,H=1280;
             const sets=window.wesmaFilmRankings||{first:[]};
             const overrides=window.wesmaFilmTextOverrides||{};
             const lead=sets.first&&sets.first.length?{...sets.first[0],...overrides}:overrides;
             const t=Math.max(0,Number(elapsed)||0);
-            const d=(Array.isArray(wesmaFilmSceneDurations)?wesmaFilmSceneDurations:[5.4,4.45,4.45,2,6.5,6.8]).map(v=>Math.max(1.5,Number(v)||1.5));
-            while(d.length<6)d.push(6.8);
+            const d=(Array.isArray(wesmaFilmSceneDurations)?wesmaFilmSceneDurations:[5.4,4.45,4.45,2,6.5,7.5]).map(v=>Math.max(1.5,Number(v)||1.5));
             const titleEnd=d[0],winnerEnd=titleEnd+d[1]+d[2],historyEnd=winnerEnd+d[3],phaseFiveEnd=historyEnd+d[4],totalEnd=phaseFiveEnd+d[5];
             ctx.clearRect(0,0,W,H);
 
@@ -7546,33 +7636,14 @@
                 ctx.fillText('THE LEGACY • THE CHAMPION',W/2,H*.585,620);
             }
             ctx.restore();
-            return;
+                return;
             }
 
-            // PHASE 6 — Winner Letter Dance Edition: individually animated, oversized block letters.
-            const danceName=String(overrides.name||((sets.first||[])[0]||{}).name||'WESMA CHAMPION').trim().toUpperCase();
-            const danceLocal=Math.max(0,Math.min(d[5],t-phaseFiveEnd));
-            const danceChars=Array.from(danceName).filter(ch=>ch!==' ');
-            let letterSize=170; const spacing=4,availableW=660;
-            ctx.save();
-            const bg=ctx.createRadialGradient(W*.5,H*.48,25,W*.5,H*.48,H*.72);
-            bg.addColorStop(0,'#242019');bg.addColorStop(.42,'#11151b');bg.addColorStop(1,'#020407');
-            ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
-            const floor=ctx.createLinearGradient(0,H*.66,0,H);floor.addColorStop(0,'rgba(212,175,55,0)');floor.addColorStop(.7,'rgba(212,175,55,.15)');floor.addColorStop(1,'rgba(0,0,0,.75)');ctx.fillStyle=floor;ctx.fillRect(0,H*.55,W,H*.45);
-            // Brief gold lightning bursts behind the dancers.
-            for(let bolt=0;bolt<3;bolt++){const phase=(danceLocal*2.8+bolt*.37)%1,flash=Math.max(0,1-phase*5);if(!flash)continue;ctx.save();ctx.globalAlpha=.22+flash*.72;ctx.strokeStyle='#ffe9a0';ctx.shadowColor='#ffc83d';ctx.shadowBlur=28;ctx.lineWidth=3+flash*4;let bx=W*(.12+bolt*.34),by=70+bolt*85;ctx.beginPath();ctx.moveTo(bx,by);for(let seg=0;seg<7;seg++){bx+=(bolt===1?1:-1)*(18+((seg*13+bolt*7)%39));by+=105;ctx.lineTo(bx,by);}ctx.stroke();ctx.restore();}
-            ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='900 14px Arial,sans-serif';ctx.fillStyle='#f7d879';ctx.shadowColor='#000';ctx.shadowBlur=15;ctx.fillText('WINNER LETTER DANCE',W/2,H*.17,660);
-            const measure=()=>{ctx.font=`1000 ${letterSize}px Impact, 'Arial Black', Arial, sans-serif`;return danceChars.reduce((sum,ch)=>sum+ctx.measureText(ch).width,0)+Math.max(0,danceChars.length-1)*spacing;};
-            while(measure()>availableW&&letterSize>46)letterSize-=5;
-            const widths=danceChars.map(ch=>ctx.measureText(ch).width),total=widths.reduce((a,b)=>a+b,0)+Math.max(0,danceChars.length-1)*spacing;let cursor=-total/2;
-            danceChars.forEach((ch,i)=>{const cw=widths[i],target=cursor+cw/2;cursor+=cw+spacing;const entry=Math.max(0,Math.min(1,(danceLocal-i*.075)/.72)),e=1-Math.pow(1-entry,3),beat=danceLocal*5.3+i*1.47;
-                const motions=[{x:Math.sin(beat)*16,y:Math.sin(beat*1.8)*32,r:Math.sin(beat)*.22,sx:1,sy:1+Math.sin(beat)*.12},{x:Math.cos(beat)*22,y:-Math.abs(Math.sin(beat))*38,r:Math.sin(beat*1.3)*.32,sx:1+Math.sin(beat)*.08,sy:1},{x:Math.sin(beat*1.2)*24,y:Math.cos(beat*1.7)*24,r:Math.sin(beat*1.8)*.48,sx:1,sy:1},{x:Math.cos(beat)*12,y:Math.sin(beat)*42,r:Math.cos(beat)*.2,sx:1+Math.cos(beat)*.1,sy:1},{x:Math.sin(beat)*30,y:-Math.abs(Math.sin(beat*1.5))*48,r:Math.sin(beat*2)*.38,sx:1,sy:1+Math.sin(beat)*.14}][i%5];
-                const fall=(1-e)*(-H*.42-(i%4)*45),rot=(i%2?1:-1)*(2.4+(i%4)*.55)*(1-e),scale=.12+.88*e;
-                ctx.save();ctx.translate(W/2+target+motions.x*e,H*.46+fall+motions.y*e);ctx.rotate(rot+motions.r*e);ctx.scale(scale*motions.sx,scale*motions.sy);ctx.font=`1000 ${letterSize}px Impact, 'Arial Black', Arial, sans-serif`;
-                for(let z=22;z>=3;z-=3){ctx.fillStyle='rgba(0,0,0,.94)';ctx.fillText(ch,z*.65,z*.72);}ctx.lineWidth=8;ctx.strokeStyle='#160c03';ctx.shadowColor='#000';ctx.shadowBlur=22;ctx.strokeText(ch,0,0);
-                const face=ctx.createLinearGradient(0,-letterSize*.62,0,letterSize*.62);face.addColorStop(0,'#fffde8');face.addColorStop(.16,'#ffe18a');face.addColorStop(.36,'#b97718');face.addColorStop(.54,'#fff3b5');face.addColorStop(.78,'#8b4e0b');face.addColorStop(1,'#ffefb0');ctx.fillStyle=face;ctx.shadowColor='rgba(255,177,35,.95)';ctx.shadowBlur=26;ctx.fillText(ch,0,0);ctx.lineWidth=2;ctx.strokeStyle='rgba(255,248,211,.95)';ctx.strokeText(ch,-1,-1);ctx.restore();});
-            for(let i=0;i<48;i++){const seed=i*2.399,drift=(danceLocal*95+i*19)%480,px=W/2+Math.cos(seed)*drift,py=H*.46+Math.sin(seed)*drift*.7+Math.sin(danceLocal*3+i)*12;ctx.globalAlpha=.22+.42*Math.max(0,Math.sin(danceLocal*4+i));ctx.fillStyle=i%2?'#f6d66f':'#fff2c0';ctx.fillRect(px,py,2+(i%3),2+(i%2));}
-            ctx.globalAlpha=1;ctx.font='900 17px Arial,sans-serif';ctx.fillStyle='#ffe7a0';ctx.shadowColor='#000';ctx.shadowBlur=18;ctx.fillText('EVERY LETTER • ONE CHAMPION',W/2,H*.69,650);ctx.restore();
+            // PHASE 6 — A shuttlecock arrives from Mars, impacts the court,
+            // then the champion's name is forged from flying letter fragments.
+            const phaseSixLocal=Math.max(0,Math.min(d[5],t-phaseFiveEnd));
+            wesmaFilmDrawMarsImpact(ctx,phaseSixLocal,
+                String(overrides.name||((sets.first||[])[0]||{}).name||'WESMA CHAMPION').trim().toUpperCase());
         }
 
         function wesmaFilmDrawTeamRows(ctx,teams,accent,progress,top,gap){
