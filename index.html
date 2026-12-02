@@ -1332,61 +1332,38 @@
 </style>
 
 
-<style id="wesma-requested-compact-champions-and-film-finale">
-/* End Match: compact black edition; winner names are clean white. */
+<style id="wesma-requested-compact-champions">
 #finish-match-modal-content .wesma-champions-box{
-  background:
-    radial-gradient(ellipse at 50% 0%,rgba(255,255,255,.075),transparent 46%),
-    linear-gradient(145deg,#020304 0%,#090b0e 55%,#030405 100%)!important;
-  border:1px solid #8d784b!important;
-  border-radius:12px!important;
-  padding:11px 10px 14px!important;
-  gap:5px!important;
-  box-shadow:0 8px 22px rgba(0,0,0,.48),inset 0 0 22px rgba(0,0,0,.82)!important;
-}
-#finish-match-modal-content .wesma-champions-box .wesma-champions-title{
-  font-size:clamp(12px,3.1vw,16px)!important;
-  line-height:1.15!important;
-  margin:0!important;
-  color:#f2d88f!important;
-  -webkit-text-fill-color:#f2d88f!important;
-  letter-spacing:.16em!important;
-}
-#finish-match-modal-content .wesma-champions-box .wesma-champions-name{
-  margin:5px auto 3px!important;
-  font-size:clamp(19px,5.2vw,31px)!important;
-  line-height:1.05!important;
-  color:#fff!important;
-  -webkit-text-fill-color:#fff!important;
-  background:none!important;
-}
-#finish-match-modal-content .wesma-champions-box .wesma-champions-name-text{
-  color:#fff!important;
-  -webkit-text-fill-color:#fff!important;
-  font-weight:1000!important;
-  -webkit-text-stroke:.35px rgba(255,255,255,.75)!important;
-  text-shadow:0 2px 0 #333,0 4px 10px rgba(0,0,0,.95),0 0 12px rgba(255,255,255,.16)!important;
-  animation:none!important;
-}
-#finish-match-modal-content .wesma-champions-box .wesma-champions-wins{
-  margin-top:4px!important;
-  padding:5px 12px!important;
-  font-size:12px!important;
+  padding:8px 10px 9px!important;margin:0 auto 8px!important;gap:3px!important;
+  background:radial-gradient(ellipse at 50% 0%,rgba(37,99,164,.24),transparent 52%),linear-gradient(145deg,#020712 0%,#07182b 52%,#030811 100%)!important;
+  border:1px solid #527da8!important;border-radius:10px!important;
+  box-shadow:0 5px 16px rgba(0,0,0,.42),inset 0 0 18px rgba(16,54,91,.35)!important;
+  animation:none!important;color:#f7fbff!important;
 }
 #finish-match-modal-content .wesma-champions-box::before{
-  opacity:.55!important;
+  content:""!important;inset:0!important;width:auto!important;transform:none!important;animation:none!important;opacity:.55!important;
+  background:linear-gradient(115deg,transparent 22%,rgba(132,190,255,.08) 50%,transparent 78%)!important;
 }
-@keyframes wesmaFilmFinalBlink{
-  0%,100%{opacity:.12}
-  18%{opacity:.72}
-  28%{opacity:.18}
-  44%{opacity:.9}
-  56%{opacity:.2}
-  72%{opacity:.62}
-  84%{opacity:.14}
+#finish-match-modal-content .wesma-champions-box::after{content:none!important;animation:none!important}
+#finish-match-modal-content .wesma-champions-box .wesma-champions-title,
+#finish-match-modal-content .wesma-champions-box .wesma-history-insight{display:none!important}
+#finish-match-modal-content .wesma-champions-box .wesma-champions-name{
+  margin:0 auto 4px!important;gap:0!important;font-size:clamp(19px,5.4vw,30px)!important;line-height:1.08!important;
+  letter-spacing:.01em!important;color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:0 2px 5px #000!important;
+  background:none!important;animation:none!important;
 }
-@media(prefers-reduced-motion:reduce){
-  #finish-match-modal-content .wesma-champions-box{animation:none!important}
+#finish-match-modal-content .wesma-champions-box .wesma-champions-name-text{
+  color:#f5f9ff!important;-webkit-text-fill-color:#f5f9ff!important;font-weight:1000!important;
+  text-shadow:0 2px 4px #000,0 0 9px rgba(111,177,255,.32)!important;-webkit-text-stroke:.25px #d8eaff!important;
+}
+#finish-match-modal-content .wesma-champions-box .wesma-champions-line{display:none!important}
+#finish-match-modal-content .wesma-champions-stats{display:flex!important;flex-wrap:wrap!important;justify-content:center!important;align-items:center!important;gap:6px!important}
+#finish-match-modal-content .wesma-champions-box .wesma-champions-wins,
+#finish-match-modal-content .wesma-champions-box .wesma-champions-matches{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;padding:4px 9px!important;margin:0!important;
+  border:1px solid #668db7!important;border-radius:7px!important;background:linear-gradient(180deg,#102b49,#071629)!important;
+  color:#f1f7ff!important;-webkit-text-fill-color:#f1f7ff!important;font:800 11px/1.2 Arial,sans-serif!important;
+  letter-spacing:.025em!important;text-shadow:0 1px 3px #000!important;box-shadow:none!important;animation:none!important;
 }
 </style>
 
@@ -6638,26 +6615,17 @@
 
             const championHistoryInsight = firstPlaceTeams.length ? getWinnerHistoricalInsight(firstPlaceTeams[0]) : null;
 
+            const championMatches = firstPlaceTeams.length > 0 ? getTeamPlayedCount(firstPlaceTeams[0]) : 0;
             container.innerHTML = `
-                <!-- Prominent Champions Box -->
-                <div class="wesma-champions-box border-2 rounded-2xl p-3 sm:p-4 shadow-md text-center space-y-1.5 relative overflow-hidden">
-                    <div class="wesma-champions-title text-[10px] sm:text-[11px] uppercase tracking-widest font-extrabold flex items-center justify-center gap-1">
-                        <i class="fa-solid fa-crown text-amber-300 text-sm"></i> WESMA CHAMPIONS <i class="fa-solid fa-crown text-amber-300 text-sm"></i>
-                    </div>
-                    <div class="wesma-champions-name text-base sm:text-lg font-black uppercase tracking-wide leading-snug break-words px-1 finish-name-wrapper">
-                        <span class="wesma-champions-line" aria-hidden="true"></span>
+                <!-- Compact WESMA Champions box: requested winner-only details -->
+                <div class="wesma-champions-box border rounded-xl p-2 text-center space-y-1 relative overflow-hidden">
+                    <div class="wesma-champions-name break-words px-1 finish-name-wrapper">
                         <span class="wesma-champions-name-text">${championNamesDisplay}</span>
-                        <span class="wesma-champions-line" aria-hidden="true"></span>
                     </div>
-                    <div class="inline-block pt-0.5">
-                        <span class="wesma-champions-wins text-[10px] font-extrabold px-2.5 py-0.5 rounded-full border shadow-2xs">
-                            🏆 Wins: ${firstWins}
-                        </span>
+                    <div class="wesma-champions-stats">
+                        <span class="wesma-champions-wins">🏆 Wins: ${firstWins}</span>
+                        <span class="wesma-champions-matches">🏸 Matches: ${championMatches}</span>
                     </div>
-                    ${championHistoryInsight ? `<div class="wesma-history-insight mt-2 text-[8px] sm:text-[9px] text-amber-100 leading-relaxed">
-                        <div>⚔ MOST DEFEATED: <b>${escapeHtml(championHistoryInsight.topOpponent || 'No recorded opponent')}</b>${championHistoryInsight.topOpponentCount ? ` (${championHistoryInsight.topOpponentCount} wins)` : ''}</div>
-                        <div>♛ HISTORY: <b>${escapeHtml(championHistoryInsight.tagline)}</b> • ${championHistoryInsight.firstPlaces}/${championHistoryInsight.appearances} first-place finishes • Avg. rank ${championHistoryInsight.averageRank ? championHistoryInsight.averageRank.toFixed(1) : '—'} • Career wins ${championHistoryInsight.careerWins}</div>
-                    </div>` : ''}
                 </div>
 
                 <!-- Balanced 2nd Place Section -->
@@ -7037,10 +7005,8 @@
             if(!wesmaFilmAudioBuffer)throw new Error('Please add your own music file first.');
             const a=Math.max(0,Number(document.getElementById('wesma-film-start').value)||0),b=Math.min(wesmaFilmAudioBuffer.duration,Number(document.getElementById('wesma-film-end').value)||0);
             if(b<=a+.2)throw new Error('Music end time must be later than its start time.');
-            const required=wesmaFilmSceneDurations.reduce((sum,value)=>sum+Number(value||0),0);
-            if(b-a<required)throw new Error('Select at least '+required.toFixed(1)+' seconds of music for the selected cinematic sections.');
-            // Keep audio and all five visual scenes exactly synchronized; extra selected audio is not appended as a frozen tail.
-            return {start:a,duration:required};
+            const required=wesmaFilmSceneDurations.reduce((sum,value)=>sum+Number(value||0),0);if(b-a<required)throw new Error('Select at least '+required.toFixed(1)+' seconds of music for the selected cinematic sections.');
+            return {start:a,duration:b-a};
         }
 
         function wesmaFilmDraw(ctx,elapsed){
@@ -7312,33 +7278,39 @@
                 ctx.shadowColor='#000';ctx.shadowBlur=12;
                 ctx.fillText('THE LEGACY • THE CHAMPION',W/2,H*.585,620);
             }
-            // Closing signature: slow-moving metallic beam, soft pulse, then restrained light blinks.
-            const finishProgress=clamp(local/Math.max(.1,d[4]));
-            const finishBlink=.5+.5*Math.sin(local*7.2);
-            const beamX=((local*.22)%(W+260))-130;
-            ctx.save();
-            ctx.globalAlpha=.10+.18*finishProgress;
-            const finishBeam=ctx.createLinearGradient(beamX-95,0,beamX+95,0);
-            finishBeam.addColorStop(0,'rgba(255,255,255,0)');
-            finishBeam.addColorStop(.5,'rgba(255,238,185,.9)');
-            finishBeam.addColorStop(1,'rgba(255,255,255,0)');
-            ctx.fillStyle=finishBeam;ctx.fillRect(0,H*.22,W,H*.56);
-            ctx.globalAlpha=finishProgress*(.08+.18*finishBlink);
-            ctx.fillStyle='#fff4d2';ctx.fillRect(0,0,W,H);
-            // A brief, readable final glint: never blacks out the winner name.
-            if(local>d[4]-1.15){
-                const blink=.5+.5*Math.sin((local-(d[4]-1.15))*13);
-                ctx.globalAlpha=.12+.28*blink;
-                ctx.strokeStyle='rgba(255,238,180,.95)';ctx.lineWidth=3+blink*2;
-                ctx.shadowColor='#ffe7a0';ctx.shadowBlur=18+blink*16;
-                ctx.beginPath();ctx.moveTo(W*.16,H*.69);ctx.lineTo(W*.84,H*.69);ctx.stroke();
-                ctx.globalAlpha=.18+.34*blink;
-                ctx.fillStyle='#fff3c4';ctx.font='900 13px Arial,sans-serif';
-                ctx.textAlign='center';ctx.textBaseline='middle';
-                ctx.fillText('WESMA • A LEGACY FORGED IN VICTORY',W/2,H*.735,650);
+            ctx.restore();
+
+            // FINAL SLOW-MOTION IMPACT — added only to cinematic section five.
+            // A suspended golden shockwave, delayed echo rings and feather sparks.
+            const finale=Math.max(0,Math.min(1,(local-(d[4]-1.65))/1.65));
+            if(finale>0){
+                const slow=Math.pow(finale,.62),cx=W*.5,cy=H*.455;
+                ctx.save();
+                ctx.globalCompositeOperation='screen';
+                const veil=ctx.createRadialGradient(cx,cy,10,cx,cy,H*.72);
+                veil.addColorStop(0,`rgba(255,220,132,${.13*(1-slow*.45)})`);
+                veil.addColorStop(.45,`rgba(64,153,255,${.07*(1-slow)})`);
+                veil.addColorStop(1,'rgba(0,0,0,0)');ctx.fillStyle=veil;ctx.fillRect(0,0,W,H);
+                for(let ring=0;ring<3;ring++){
+                    const rp=Math.max(0,Math.min(1,slow-ring*.18));
+                    if(rp<=0)continue;
+                    ctx.beginPath();ctx.ellipse(cx,cy,40+rp*390,26+rp*245,-.08,0,Math.PI*2);
+                    ctx.strokeStyle=`rgba(255,${208-ring*16},${116+ring*22},${(.72-rp*.34)*(1-ring*.18)})`;
+                    ctx.lineWidth=ring===0?5:2.5;ctx.shadowColor='#f5c45d';ctx.shadowBlur=26*(1-rp*.45);ctx.stroke();
+                }
+                // Feather-shaped fragments drift in delayed slow motion, then fade.
+                for(let i=0;i<42;i++){
+                    const seed=i*2.399963+.41,delay=(i%7)*.055,p=Math.max(0,Math.min(1,(slow-delay)/(1-delay)));
+                    if(!p)continue;
+                    const travel=p*(105+(i%8)*22),x=cx+Math.cos(seed)*travel*1.45,y=cy+Math.sin(seed)*travel*.82;
+                    ctx.save();ctx.translate(x,y);ctx.rotate(seed+p*1.1);ctx.globalAlpha=(1-p*.78)*(.42+finale*.35);
+                    ctx.fillStyle=i%3===0?'#fff4c8':(i%3===1?'#e8b84f':'#9ecbff');
+                    ctx.beginPath();ctx.moveTo(0,-10-(i%4)*2);ctx.quadraticCurveTo(5,0,0,9+(i%3));ctx.quadraticCurveTo(-4,0,0,-10-(i%4)*2);ctx.fill();ctx.restore();
+                }
+                const flash=Math.max(0,1-Math.abs(finale-.22)/.22)*.16;
+                if(flash){ctx.fillStyle=`rgba(255,239,196,${flash})`;ctx.fillRect(0,0,W,H);}
+                ctx.restore();
             }
-            ctx.restore();
-            ctx.restore();
         }
 
         function wesmaFilmDrawTeamRows(ctx,teams,accent,progress,top,gap){
@@ -7365,36 +7337,27 @@
                 await wesmaFilmAudioContext.resume();
                 const source=wesmaFilmAudioContext.createBufferSource();source.buffer=wesmaFilmAudioBuffer;
                 const gain=wesmaFilmAudioContext.createGain();gain.gain.value=.82;source.connect(gain);
-                let stream=null,capturedVideoTrack=null;
+                let stream=null;
                 if(record){
-                    wesmaFilmLastBlob=null;
                     const dest=wesmaFilmAudioContext.createMediaStreamDestination();gain.connect(dest);
-                    // Paint a valid first frame before the recorder begins capturing.
-                    wesmaFilmDraw(ctx,0);
                     const video=canvas.captureStream(30);
-                    capturedVideoTrack=video.getVideoTracks()[0]||null;
                     stream=new MediaStream([...video.getVideoTracks(),...dest.stream.getAudioTracks()]);
-                    const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+                    const mime=['video/webm;codecs=vp8,opus','video/webm;codecs=vp9,opus','video/webm','video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4'].find(t=>MediaRecorder.isTypeSupported(t))||'';
                     const runChunks=[];
                     const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
                     wesmaFilmChunks=runChunks;wesmaFilmRecorder=recorder;
                     recorder.ondataavailable=e=>{if(e.data&&e.data.size)runChunks.push(e.data);};
-                    recorder.onerror=e=>{
-                        console.error('Cinematic recorder error:',e.error||e);
-                        if(status)status.textContent='Video export error: '+((e.error&&e.error.message)||'recording interrupted. Please try again in Chrome.');
-                    };
                     recorder.onstop=()=>{
-                        const actualType=recorder.mimeType||mime||'video/webm';
-                        const blob=runChunks.length?new Blob(runChunks,{type:actualType}):null;
-                        if(blob&&blob.size>0){
+                        if(runChunks.length){
+                            const blob=new Blob(runChunks,{type:recorder.mimeType||'video/webm'});
                             wesmaFilmLastBlob=blob;
-                            try{wesmaFilmDownloadBlob(blob);}catch(downloadError){console.error('Cinematic download failed:',downloadError);if(status)status.textContent='Video rendered, but download could not start. Tap DOWNLOAD CURRENT.';}
-                            if(status)status.textContent='Full cinematic film ready ('+(blob.type.includes('mp4')?'MP4':'WebM')+', 720 × 1280). Tap DOWNLOAD CURRENT if the browser blocks automatic download.';
-                        }else if(status)status.textContent='The browser returned an empty video. Please retry in Chrome and keep this page open until export finishes.';
+                            try{wesmaFilmDownloadBlob(blob);}catch(downloadError){console.error('Cinematic download failed:',downloadError);}
+                            if(status)status.textContent='FULL VIDEO READY ('+(blob.type.includes('mp4')?'MP4':'WebM')+', '+(blob.size/1024/1024).toFixed(1)+' MB). Tap DOWNLOAD CURRENT if your browser did not save it automatically.';
+                        }
                         if(wesmaFilmRecorder===recorder)wesmaFilmRecorder=null;
                         stream.getTracks().forEach(track=>track.stop());
                     };
-                    recorder.start(1000);
+                    recorder.start(250);
                 }else gain.connect(wesmaFilmAudioContext.destination);
                 wesmaFilmSource=source;
                 source.start(0,clip.start,clip.duration);
@@ -7408,14 +7371,13 @@
                     wesmaFilmDraw(ctx,elapsed);
                     if(elapsed<total)wesmaFilmFrame=requestAnimationFrame(tick);
                     else{
-                        // Force the exact final frame into the canvas stream before stopping the recorder.
-                        wesmaFilmDraw(ctx,total);
-                        if(capturedVideoTrack&&typeof capturedVideoTrack.requestFrame==='function')capturedVideoTrack.requestFrame();
                         wesmaFilmFrame=0;
                         try{source.stop();}catch(e){}
                         if(wesmaFilmRecorder&&wesmaFilmRecorder.state!=='inactive'){
-                            const finishedRecorder=wesmaFilmRecorder;
-                            setTimeout(()=>{if(finishedRecorder.state!=='inactive')finishedRecorder.stop();},350);
+                            const activeRecorder=wesmaFilmRecorder;
+                            if(status)status.textContent='Finalizing complete cinematic video…';
+                            try{activeRecorder.requestData();}catch(e){}
+                            setTimeout(()=>{if(activeRecorder.state!=='inactive')try{activeRecorder.stop();}catch(e){}},350);
                         }else if(status)status.textContent='Preview finished.';
                     }
                 };
@@ -7427,7 +7389,7 @@
             const ext=blob.type.includes('mp4')?'mp4':'webm';
             const url=URL.createObjectURL(blob),a=document.createElement('a');
             a.href=url;a.download='WESMA-Cinematic-Background.'+ext;document.body.appendChild(a);a.click();a.remove();
-            setTimeout(()=>URL.revokeObjectURL(url),300000);
+            setTimeout(()=>URL.revokeObjectURL(url),60000);
             const status=document.getElementById('wesma-film-status');
             if(status)status.textContent='Downloaded the exact current rendered background video ('+ext.toUpperCase()+', 720 × 1280).';
         }
