@@ -8869,19 +8869,31 @@
     function openOptions(){const m=$('wesma-film-options-modal');if(m)m.classList.remove('hidden');}
     function closeOptions(){const m=$('wesma-film-options-modal');if(m)m.classList.add('hidden');}
     function wire(){
-        $('wesma-film-launch-button')?.addEventListener('click',openFilm);
-        $('wesma-film-eye-button')?.addEventListener('click',openOptions);
-        $('wesma-film-close')?.addEventListener('click',()=>{stopPreview();$('wesma-film-modal')?.classList.add('hidden');});
-        $('wesma-film-options-close')?.addEventListener('click',closeOptions);
-        $('wesma-film-restart')?.addEventListener('click',startPreview);
-        $('wesma-film-option-restart')?.addEventListener('click',()=>{closeOptions();openFilm();});
-        $('wesma-film-reset')?.addEventListener('click',resetFilmSettings);
-        $('wesma-film-download')?.addEventListener('click',downloadVideo);
-        $('wesma-film-share')?.addEventListener('click',shareVideo);
-        $('wesma-film-settings-audio')?.addEventListener('change',e=>loadMusic(e.target.files&&e.target.files[0]));
-        ['d1','d2','d3'].forEach(k=>$('wesma-film-'+k)?.addEventListener('change',readSettings));
-        $('wesma-film-settings-start')?.addEventListener('change',readSettings);
-        $('wesma-film-settings-end')?.addEventListener('change',readSettings);
+        // End Match builds the film controls dynamically after page load.
+        // Delegate events from document so those later-created controls work too.
+        if(document.documentElement.dataset.wesmaFilmEventsBound==='1') return;
+        document.documentElement.dataset.wesmaFilmEventsBound='1';
+        document.addEventListener('click',event=>{
+            const el=event.target instanceof Element ? event.target.closest('button[id]') : null;
+            if(!el) return;
+            switch(el.id){
+                case 'wesma-film-launch-button': openFilm(); break;
+                case 'wesma-film-eye-button': openOptions(); break;
+                case 'wesma-film-close': stopPreview(); $('wesma-film-modal')?.classList.add('hidden'); break;
+                case 'wesma-film-options-close': closeOptions(); break;
+                case 'wesma-film-restart': startPreview(); break;
+                case 'wesma-film-option-restart': closeOptions(); openFilm(); break;
+                case 'wesma-film-reset': resetFilmSettings(); break;
+                case 'wesma-film-download': downloadVideo(); break;
+                case 'wesma-film-share': shareVideo(); break;
+            }
+        });
+        document.addEventListener('change',event=>{
+            const el=event.target;
+            if(!(el instanceof HTMLInputElement)) return;
+            if(el.id==='wesma-film-settings-audio') loadMusic(el.files&&el.files[0]);
+            else if(['wesma-film-d1','wesma-film-d2','wesma-film-d3','wesma-film-settings-start','wesma-film-settings-end'].includes(el.id)) readSettings();
+        });
         window.addEventListener('beforeunload',()=>{if(state.iframeUrl)URL.revokeObjectURL(state.iframeUrl);});
     }
     if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',wire,{once:true});else wire();
