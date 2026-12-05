@@ -1753,7 +1753,7 @@
         <div id="toast-text">സ്കോർ അപ്ഡേറ്റ് ചെയ്തു! / Score updated!</div>
     </div>
 
-    <div id="wesma-legacy-film-host" style="width:100%;max-width:680px;margin:18px auto 28px;padding:0 12px 24px;">
+    <div id="wesma-legacy-film-host" style="display:none;width:100%;max-width:none;margin:12px 0 0;padding:10px 0 0;border-top:1px solid rgba(140,98,57,.28);">
 <style>
 #wesma-legacy-film{position:relative;isolation:isolate;overflow:hidden;border:1px solid rgba(245,193,91,.75);border-radius:16px;background:linear-gradient(150deg,#080d18,#17020a 58%,#030711);color:#fff;padding:10px;box-shadow:0 12px 30px rgba(0,0,0,.35)}
 #wesma-legacy-film *{box-sizing:border-box}
@@ -6401,6 +6401,11 @@
                 loserHtmlContent = `<div class="text-[10px] text-slate-500 italic py-2 text-center">No defeated teams</div>`;
             }
 
+            // Keep the cinematic film node alive while the End Match report is rebuilt.
+            // It is reinserted into the End Match card immediately after its report HTML.
+            const legacyFilmHost = document.getElementById("wesma-legacy-film-host");
+            if (legacyFilmHost && container.contains(legacyFilmHost)) document.body.appendChild(legacyFilmHost);
+
             let teamsTableHtml = "";
             rankedListWithPositions.forEach((t) => {
                 let played = getTeamPlayedCount(t);
@@ -6506,6 +6511,13 @@
                     </div>
                 </div>
             `;
+
+            // The cinematic film is an option inside the End Match card, below its score sheet.
+            // Keep it in the card's scrollable content so the film and all controls stay together.
+            if (legacyFilmHost) {
+                legacyFilmHost.style.display = "block";
+                container.appendChild(legacyFilmHost);
+            }
 
             // Film-only snapshot. The source scoring/history objects are read-only here.
             window.wesmaFilmRankings = {
