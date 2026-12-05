@@ -6581,43 +6581,12 @@ function readLocal(){
  }catch(e){}
 }
 function teamKey(t){return String(t?.id??t?.name??'')}
-function calc(){
-const rawHistory=Array.isArray(model.tournamentHistory)?model.tournamentHistory:(Array.isArray(model.history)?model.history:[]);
-// Legacy Film rule: one unique saved History record represents exactly one match.
-// Prefer the app's canonical deduper so deleted records and duplicate session IDs
-// are handled exactly as they are in the main History feature.
-const history=typeof dedupeHistoryRecords==='function'
- ? dedupeHistoryRecords(rawHistory)
- : (()=>{const seen=new Set();return rawHistory.filter(r=>{if(!r||!Array.isArray(r.teams))return false;const key=String(r.sessionId||r.startTimestamp||r.id||JSON.stringify({date:r.date,teams:r.teams.map(t=>[t.id,t.name,t.wins,t.losses])}));if(seen.has(key))return false;seen.add(key);return true})})();
-const live=Array.isArray(model.teams)?model.teams:[];
-const ended=model.lastEndedChampionSnapshot?.teams;
-let champSource=Array.isArray(ended)&&ended.length?ended:live;
-let sorted=[...champSource].filter(t=>t&&!t.isDisabled).sort((a,b)=>(Number(b.wins)||0)-(Number(a.wins)||0)||(Number(a.losses)||0)-(Number(b.losses)||0));
-let champions=sorted.filter(t=>Number(t.wins||0)===Number(sorted[0]?.wins||0));
-let main=champions[0]||sorted[0]||{name:'WESMA CHAMPION',wins:0,losses:0};
-let totals=new Map();
-for(const row of history){
- const seenTeams=new Set();
- for(const t of (row?.teams||[])){
-  if(!t||t.isDisabled)continue;
-  const k=teamKey(t);if(seenTeams.has(k))continue;seenTeams.add(k);
-  let v=totals.get(k)||{id:k,name:t.name||'Unknown',wins:0,losses:0,matches:0,titles:0};
-  v.name=t.name||v.name;
-  v.wins+=Math.max(0,Number(t.wins)||0);
-  v.losses+=Math.max(0,Number(t.losses)||0);
-  // Count the saved tournament record once, never wins + losses as matches.
-  v.matches+=1;
-  totals.set(k,v);
- }
-}
+function calc(){const history=Array.isArray(model.tournamentHistory)?model.tournamentHistory:(Array.isArray(model.history)?model.history:[]),live=Array.isArray(model.teams)?model.teams:[];const ended=model.lastEndedChampionSnapshot?.teams;let champSource=Array.isArray(ended)&&ended.length?ended:live;let sorted=[...champSource].filter(t=>t&&!t.isDisabled).sort((a,b)=>(Number(b.wins)||0)-(Number(a.wins)||0)||(Number(a.losses)||0)-(Number(b.losses)||0));let champions=sorted.filter(t=>Number(t.wins||0)===Number(sorted[0]?.wins||0));let main=champions[0]||sorted[0]||{name:'WESMA CHAMPION',wins:0,losses:0};let totals=new Map();for(const row of history){for(const t of (row?.teams||[])){if(!t||t.isDisabled)continue;let k=teamKey(t),v=totals.get(k)||{id:k,name:t.name||'Unknown',wins:0,losses:0,matches:0,titles:0};v.name=t.name||v.name;v.wins+=Number(t.wins)||0;v.losses+=Number(t.losses)||0;v.matches+=Number(t.wins||0)+Number(t.losses||0);totals.set(k,v)}}
 for(const t of live){if(!t||t.isDisabled)continue;let k=teamKey(t),v=totals.get(k)||{id:k,name:t.name||'Unknown',wins:0,losses:0,matches:0,titles:0};v.liveWins=Number(t.wins)||0;v.liveLosses=Number(t.losses)||0;v.name=t.name||v.name;totals.set(k,v)}
-const ranking=[...totals.values()].map(v=>({...v,played:v.matches,rate:v.matches?100*v.wins/v.matches:0})).sort((a,b)=>b.rate-a.rate||b.wins-a.wins||b.matches-a.matches);
-const rankRow=ranking.find(x=>x.id===teamKey(main))||ranking[0]||{};
-// Every deduplicated saved History record is one overall match.
-const allMatches=history.length;
+const ranking=[...totals.values()].map(v=>({...v,played:v.wins+v.losses,rate:(v.wins+v.losses)?100*v.wins/(v.wins+v.losses):0})).sort((a,b)=>b.rate-a.rate||b.wins-a.wins||b.matches-a.matches);
+const rankRow=ranking.find(x=>x.id===teamKey(main))||ranking[0]||{};let allMatches=history.reduce((n,r)=>n+(Number(r?.totalMatches)||0),0);if(!allMatches)allMatches=ranking.reduce((n,r)=>n+r.matches,0);
 const hall=[['MOST MATCHES',ranking.slice().sort((a,b)=>b.matches-a.matches)[0]?.name||'—'],['HIGHEST WIN RATE',ranking.slice().sort((a,b)=>b.rate-a.rate)[0]?.name||'—'],['MOST WINS',ranking.slice().sort((a,b)=>b.wins-a.wins)[0]?.name||'—'],['COMPLETED RECORDS',history.length]];
 return {main,champions,ranking,rankRow,allMatches,history,hall,careerMatches:rankRow.matches||0};}
-
 function text(s,x,y,size,color='#ffe3a0',max=900){
 ctx.save();ctx.textAlign='center';ctx.textBaseline='middle';
 const label=String(s),isWesma=/^WESMA$/i.test(label),isGold=/^(#ffe3a0|#fff8df|#fff4d0|#f3c76e)$/i.test(color);
@@ -6700,10 +6669,10 @@ if(n===1){
  ctx.save();ctx.globalAlpha=.78+.22*Math.sin(t*2.2);ctx.shadowColor='#e00036';ctx.shadowBlur=42;text('GRAND CHAMPION',540,1615,42,'#f3c76e',930);ctx.restore();
  if(champions.length>1)small('JOINT CHAMPIONS',540,1690,24,blue,900);
 }
-if(n===2){small('CHAMPION PROFILE',540,970,27,blue,900);text((m.name||'WESMA CHAMPION').toUpperCase(),540,1080,68,gold,930);const profileWins=Number(d.rankRow.wins)||Number(m.wins)||0;ctx.save();ctx.shadowColor='#ffbd4a';ctx.shadowBlur=44;text(`${profileWins}`,330,1325,156,'#fff4d0',470);ctx.restore();text(`${d.careerMatches}`,810,1325,76,blue,260);small('CAREER WINS',330,1445,25,'#f3c76e',420);small('MATCHES',810,1390,20,blue,260);text(`WIN RATE  ${Number(d.rankRow.rate||0).toFixed(1)}%`,540,1550,30,'#fff4d0',900)}
-if(n===3){small('HALL OF DOMINANCE',540,970,28,blue,900);text('RECORD HOLDERS',540,1080,62,gold,900);text(d.hall[2][1]||'—',540,1225,48,'#fff5db',900);small('MOST WINS',540,1285,22,'#f3c76e',850);text(d.hall[1][1]||'—',540,1400,43,blue,900);small('HIGHEST WIN RATE',540,1460,22,'#f3c76e',850);text(`${d.allMatches}`,540,1600,76,'#fff5db',500);small('UNIQUE SAVED HISTORIES · 1 HISTORY = 1 MATCH',540,1680,20,'#f3c76e',960)}
-if(n===4){small('THE ELITE TABLE',540,900,27,blue,900);text('CAREER RANKING',540,1005,59,gold,900);d.ranking.slice(0,4).forEach((r,i)=>{let y=1140+i*155;text(`#${i+1}  ${r.name}`,540,y,i===0?45:39,i===0?gold:'#f5f7ff',930);text(`${r.wins} WINS`,350,y+55,30,i===0?gold:'#fff5db',400);small(`${r.rate.toFixed(1)}% WIN RATE`,700,y+55,21,muted,420);small(`${r.matches} SAVED HISTORY MATCHES`,540,y+92,18,blue,850)})}
-if(n===5){small('BEYOND THE FINAL POINT',540,970,26,blue,900);text('THE LEGACY',540,1080,84,gold,900);text(d.ranking[0]?.name||m.name||'WESMA',540,1220,60,'#fff8df',930);small('STRONGEST PLAYER',540,1280,22,'#f3c76e',850);text(d.ranking.slice().sort((a,b)=>b.matches-a.matches)[0]?.name||'—',540,1400,42,blue,900);small('MOST ACTIVE PLAYER',540,1460,22,'#f3c76e',850);text(`${d.allMatches}`,540,1600,76,'#fff5db',500);small('TOTAL MATCHES · 1 SAVED HISTORY = 1 MATCH',540,1680,20,'#f3c76e',960)}
+if(n===2){small('CHAMPION PROFILE',540,1000,27,blue,900);text((m.name||'WESMA CHAMPION').toUpperCase(),540,1125,74,gold,930);text(`${m.wins||0}`,300,1330,104,'#fff4d0',330);text(`${d.careerMatches}`,780,1330,104,blue,330);small('WINS',300,1410,23,'#f3c76e',280);small('MATCHES',780,1410,23,'#f3c76e',280);text(`CAREER WIN RATE  ${Number(d.rankRow.rate||0).toFixed(1)}%`,540,1535,31,'#fff4d0',900)}
+if(n===3){small('HALL OF DOMINANCE',540,1000,28,blue,900);text('RECORD HOLDERS',540,1110,62,gold,900);text(d.hall[2][1]||'—',540,1260,48,'#fff5db',900);small('MOST WINS',540,1320,22,'#f3c76e',850);text(d.hall[1][1]||'—',540,1450,43,blue,900);small('HIGHEST WIN RATE',540,1510,22,'#f3c76e',850);text(`${d.allMatches} TOTAL MATCHES`,540,1630,30,'#fff5db',900)}
+if(n===4){small('THE ELITE TABLE',540,930,27,blue,900);text('CAREER RANKING',540,1035,59,gold,900);d.ranking.slice(0,4).forEach((r,i)=>{let y=1180+i*128;text(`#${i+1}  ${r.name}`,540,y,i===0?45:39,i===0?gold:'#f5f7ff',930);small(`${r.rate.toFixed(1)}% WIN RATE   ·   ${r.wins} WINS`,540,y+52,23,muted,900)})}
+if(n===5){small('BEYOND THE FINAL POINT',540,1000,26,blue,900);text('THE LEGACY',540,1120,84,gold,900);text(d.ranking[0]?.name||m.name||'WESMA',540,1270,60,'#fff8df',930);small('STRONGEST PLAYER',540,1330,22,'#f3c76e',850);text(d.ranking.slice().sort((a,b)=>b.matches-a.matches)[0]?.name||'—',540,1460,42,blue,900);small('MOST ACTIVE PLAYER',540,1520,22,'#f3c76e',850);text(`${d.history.length} HISTORY RECORDS`,540,1640,29,'#fff5db',900)}
 status.textContent=`SCENE ${n+1}/6 · ${names[n]} · ${DURATIONS[n]} SEC`}
 function stop(stopRecording=true){running=false;cancelAnimationFrame(raf);if(stopRecording&&recorder&&recorder.state!=='inactive')recorder.stop()}
 function playAll(){stop(false);let start=performance.now();running=true;function step(now){if(!running)return;let t=(now-start)/1000;if(t>=TOTAL){draw(5,DURATIONS[5]);running=false;return}let acc=0,scene=0;for(;scene<DURATIONS.length-1;scene++){if(t<acc+DURATIONS[scene])break;acc+=DURATIONS[scene]}draw(scene,t-acc);raf=requestAnimationFrame(step)}raf=requestAnimationFrame(step)}
