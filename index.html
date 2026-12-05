@@ -1755,10 +1755,17 @@
 
     <div id="wesma-legacy-film-host" style="display:none;width:100%;max-width:none;margin:12px 0 0;padding:10px 0 0;border-top:1px solid rgba(140,98,57,.28);">
 <style>
-#wesma-legacy-film{position:relative;isolation:isolate;overflow:hidden;border:1px solid rgba(245,193,91,.75);border-radius:16px;background:linear-gradient(150deg,#080d18,#17020a 58%,#030711);color:#fff;padding:10px;box-shadow:0 12px 30px rgba(0,0,0,.35)}
+#wesma-legacy-film-host{width:100%;max-width:none;margin:12px 0 0;padding:10px 0 0;border-top:1px solid rgba(255,73,104,.32)}
+#wesma-legacy-film-details{width:100%;border:1px solid rgba(255,73,104,.55);border-radius:16px;overflow:hidden;background:linear-gradient(155deg,#08030a 0%,#21000d 54%,#050006 100%);box-shadow:0 12px 30px rgba(0,0,0,.42),0 0 22px rgba(190,0,54,.12);color:#fff}
+#wesma-legacy-film-details>summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:54px;padding:13px 15px;cursor:pointer;user-select:none;background:linear-gradient(110deg,rgba(75,0,20,.96),rgba(12,0,8,.98));color:#ffe7b5;font-size:12px;font-weight:1000;letter-spacing:.12em;text-transform:uppercase}
+#wesma-legacy-film-details>summary::-webkit-details-marker{display:none}
+#wesma-legacy-film-details>summary:after{content:'＋ OPEN';flex:0 0 auto;padding:7px 10px;border:1px solid rgba(255,105,132,.65);border-radius:999px;background:rgba(125,0,34,.38);color:#ffd8df;font-size:9px;letter-spacing:.08em}
+#wesma-legacy-film-details[open]>summary:after{content:'－ CLOSE';background:rgba(125,0,34,.65)}
+#wesma-legacy-film-details>summary:focus-visible{outline:2px solid #ffd17b;outline-offset:-3px}
+#wesma-legacy-film{position:relative;isolation:isolate;overflow:hidden;border-top:1px solid rgba(255,73,104,.32);background:linear-gradient(150deg,#080d18,#17020a 58%,#030711);color:#fff;padding:10px;box-shadow:inset 0 12px 24px rgba(0,0,0,.28)}
 #wesma-legacy-film *{box-sizing:border-box}
 #wesma-legacy-film .film-screen{position:relative;display:flex;align-items:center;justify-content:center;width:100%;min-height:0;background:radial-gradient(ellipse at center,#30030b 0%,#080006 76%);border-radius:12px;overflow:hidden}
-#wesma-legacy-film canvas{display:block;width:min(100%,430px);height:auto;aspect-ratio:9/16;max-height:78vh;object-fit:contain;background:#080006;box-shadow:0 0 35px rgba(93,0,22,.7)}
+#wesma-legacy-film canvas{display:block;width:min(100%,430px);height:auto;aspect-ratio:9/16;max-height:78vh;object-fit:contain;background:#080006;box-shadow:0 0 45px rgba(93,0,22,.78)}
 #wesma-legacy-film .info-launch{position:absolute;z-index:12;top:16px;right:16px;border:1px solid #ff4968;background:linear-gradient(145deg,#650018,#170008 72%);color:#fff;padding:9px 13px;border-radius:999px;font-weight:900;font-size:11px;letter-spacing:.06em;box-shadow:0 0 18px #a00035,inset 0 0 8px #ff4b6b;cursor:pointer}
 #wesma-legacy-film .bar{display:none;position:absolute;z-index:11;top:58px;right:8px;left:8px;margin:auto;width:min(94%,560px);max-height:70%;overflow:auto;align-items:stretch;justify-content:flex-start;gap:8px;flex-wrap:wrap;padding:12px;border:1px solid rgba(255,55,92,.8);border-radius:16px;background:linear-gradient(160deg,rgba(37,0,10,.98),rgba(4,0,5,.98));box-shadow:0 15px 40px #000,0 0 22px rgba(194,0,54,.35);backdrop-filter:blur(14px)}
 #wesma-legacy-film .bar.open{display:flex}
@@ -1776,8 +1783,10 @@
 #wesma-legacy-film .bar label:focus-within{border-color:#ffd6de;box-shadow:0 0 14px rgba(255,73,104,.25)}
 #wesma-legacy-film .film-heading{text-align:center;font-size:12px;font-weight:1000;letter-spacing:.17em;color:#f6d58b;padding:3px 4px}
 #wesma-legacy-film .film-subheading{text-align:center;font-size:9px;color:#d7c3c9;margin:2px 0 9px;letter-spacing:.07em}
-@media(max-width:520px){#wesma-legacy-film{padding:7px}#wesma-legacy-film canvas{max-height:72vh}#wesma-legacy-film .bar{top:50px;max-height:74%}}
+@media(max-width:520px){#wesma-legacy-film{padding:7px}#wesma-legacy-film canvas{max-height:72vh}#wesma-legacy-film .bar{top:50px;max-height:74%}#wesma-legacy-film-details>summary{padding:12px;font-size:11px}}
 </style>
+<details id="wesma-legacy-film-details">
+<summary><span>WESMA CINEMATIC FILM</span></summary>
 <section id="wesma-legacy-film" class="my-3">
  <div class="film-heading">WESMA • THE LEGACY FILM</div>
  <div class="film-subheading">SIX CINEMATIC SCENES · LIVE CHAMPION DATA · HISTORY & CAREER RECORDS</div>
@@ -1807,6 +1816,7 @@
  <audio id="wesma-legacy-music" preload="auto" style="display:none"></audio>
  <div class="hint" id="wesma-legacy-bottom-hint">Tap INFO for scene controls, song selection and download</div>
 </section>
+</details>
 </div>
 
 <script>
