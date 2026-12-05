@@ -4251,8 +4251,21 @@
                     Array.isArray(source && source.matchHistoryLog) && source.matchHistoryLog.length > 0
                 );
                 if (hasMatchHistoryEvidence) {
+                    // The live counters are session-scoped. Archived WIN/LOSS rows
+                    // must remain available for History, but must never inflate the
+                    // current Main Interface totals after a listener refresh or save.
+                    const sessionEpoch = normalizeHistoryTimestamp(
+                        remoteTeam.sessionId || localTeam.sessionId || baseTeam.sessionId
+                    );
                     const scoredLogs = dedupeMatchHistoryLogs(Array.isArray(remoteTeam.matchHistoryLog) ? remoteTeam.matchHistoryLog : [])
-                        .filter(log => log && ['WIN', 'LOSS'].includes(String(log.result || '').toUpperCase()));
+                        .filter(log => {
+                            if (!log || !['WIN', 'LOSS'].includes(String(log.result || '').toUpperCase())) return false;
+                            const logEpoch = normalizeHistoryTimestamp(log.sessionId);
+                            const logTimestamp = normalizeHistoryTimestamp(log.timestamp);
+                            if (logEpoch) return !sessionEpoch || logEpoch === sessionEpoch;
+                            if (logTimestamp) return !sessionEpoch || logTimestamp >= sessionEpoch;
+                            return !!sessionEpoch && String(remoteTeam.sessionId || '') === String(sessionEpoch);
+                        });
                     remoteTeam.matchHistoryLog = dedupeMatchHistoryLogs(remoteTeam.matchHistoryLog || []);
                     remoteTeam.wins = scoredLogs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
                     remoteTeam.losses = scoredLogs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
@@ -4273,8 +4286,15 @@
                     if (orphanLogs.length) {
                         team.matchHistoryLog = logs.filter(log => !orphanLogs.includes(log));
                         team.matchHistoryLog = dedupeMatchHistoryLogs(team.matchHistoryLog);
-                        const remainingScoredLogs = team.matchHistoryLog.filter(log => log &&
-                            ['WIN', 'LOSS'].includes(String(log.result || '').toUpperCase()));
+                        const teamEpoch = normalizeHistoryTimestamp(team.sessionId);
+                        const remainingScoredLogs = team.matchHistoryLog.filter(log => {
+                            if (!log || !['WIN', 'LOSS'].includes(String(log.result || '').toUpperCase())) return false;
+                            const logEpoch = normalizeHistoryTimestamp(log.sessionId);
+                            const logTimestamp = normalizeHistoryTimestamp(log.timestamp);
+                            if (logEpoch) return !teamEpoch || logEpoch === teamEpoch;
+                            if (logTimestamp) return !teamEpoch || logTimestamp >= teamEpoch;
+                            return !!teamEpoch;
+                        });
                         team.wins = remainingScoredLogs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
                         team.losses = remainingScoredLogs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
                         team.totalTimeSpentMinutes = remainingScoredLogs.reduce((sum, log) => sum + Math.max(0, Number(log.durationMinutes) || 0), 0);
@@ -6665,7 +6685,7 @@
             updateStartButtonState();
         }
 
-        function handleScoreChange(id, delta) {
+        async function handleScoreChange(id, delta) {
             if (historyPreviewLiveState) { showToast("History Special View വായനയ്ക്കു മാത്രമാണ്. RETURN TO LIVE അമർത്തുക."); return; }
             // One score action at a time. The + flow must always resolve to exactly
             // one WIN + one LOSS record for the selected pair.
@@ -6699,7 +6719,7 @@
                     return;
                 }
                 
-                if (team.wins > 0) {
+                if (getCurrentSessionWinCount(team) > 0) {
                     const winLogs = getCurrentSessionMatchHistory(team).filter(m => m && String(m.result || '').toUpperCase() === 'WIN');
                     const removedLog = sortLatestFirst(winLogs)[0] || null;
                     if (!removedLog) {
@@ -6783,9 +6803,15 @@
                           .catch(error => console.error('Ended-match correction archive sync failed:', error));
                     }
 
-                    saveData();
+                    const minusSyncSaved = await saveData();
                     render();
-                    showToast(`⚠️ ${team.name} സ്കോർ കുറച്ചു!`);
+                    if (minusSyncSaved) {
+                        showToast(`⚠️ ${team.name} സ്കോർ കുറച്ചു; എല്ലാ connected devices-ലേക്കും sync ചെയ്തു.`);
+                    } else if (!dbRef || navigator.onLine === false) {
+                        showToast(`⚠️ ${team.name} സ്കോർ ഈ ഫോണിൽ മാത്രം കുറച്ചു. Internet ലഭിക്കുമ്പോൾ sync പരിശോധിക്കുക.`);
+                    } else {
+                        showToast(`⚠️ ${team.name} സ്കോർ ഈ ഫോണിൽ മാറ്റി; Firebase sync സ്ഥിരീകരിച്ചിട്ടില്ല. മറ്റുഫോണുകളിൽ പരിശോധിക്കാതെ തുടരരുത്.`);
+                    }
                 } else {
                     showToast("⚠️ സ്കോർ ഇതിലും കുറവില്ല!");
                 }
