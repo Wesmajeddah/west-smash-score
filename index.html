@@ -6966,6 +6966,43 @@
             const requestedSessionId = canonicalSessionKey(tournamentStartTimestamp || now);
 
             try {
+                // A newly-added team is first written through saveData()'s queued
+                // /teams transaction. Wait for that write before taking the scoring
+                // snapshot, then refresh from Firebase so a just-added team cannot
+                // appear in the UI but be missing from the authoritative score node.
+                if (dbRef && firebaseWritePending > 0) {
+                    const queuedSaveSucceeded = await firebaseWriteQueue;
+                    if (!queuedSaveSucceeded) {
+                        showToast("⚠️ മുൻപത്തെ ടീം/ഡാറ്റ Firebase-ൽ സേവ് ആയിട്ടില്ല. കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.");
+                        finishPendingWin();
+                        return;
+                    }
+                }
+                if (dbRef) {
+                    const latestTeamsSnapshot = await dbRef.child("teams").once("value");
+                    const latestTeams = latestTeamsSnapshot && latestTeamsSnapshot.val();
+                    if (!Array.isArray(latestTeams) || !latestTeams.length) {
+                        showToast("⚠️ Firebase ടീം ലിസ്റ്റ് ലഭ്യമല്ല. Refresh ചെയ്ത് വീണ്ടും ശ്രമിക്കുക.");
+                        finishPendingWin();
+                        return;
+                    }
+                    const latestWinner = latestTeams.find(t => String(t.id) === String(winningTeamId));
+                    const latestLoser = latestTeams.find(t => String(t.id) === String(defeatedTeamId));
+                    if (!latestWinner || !latestLoser) {
+                        showToast("⚠️ പുതിയ ടീം Firebase-ൽ ഇതുവരെ സേവ് ആയിട്ടില്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക.");
+                        finishPendingWin();
+                        return;
+                    }
+                    const latestEpochsMatch = latestTeams.every(t => t && canonicalSessionKey(t.sessionId) === requestedSessionId);
+                    teams = wesmaDeepClone(latestTeams);
+                    teamSyncBase = wesmaDeepClone(latestTeams);
+                    // Preserve the existing legacy-session migration path below.
+                    // Only mark the remote epoch ready when Firebase itself confirms
+                    // every team already belongs to this exact live session.
+                    remoteTeamsSessionEpoch = latestEpochsMatch ? requestedSessionId : "";
+                    render();
+                }
+
                 if (!dbRef) {
                     // Offline/local fallback. This still uses a deterministic ID while
                     // Firebase remains the authoritative path whenever the database is available.
@@ -7075,6 +7112,32 @@
                             maxSeq = Math.max(maxSeq, Number(log && log.seq) || 0);
                         });
                     });
+                    // Cross-device duplicate guard: two phones can independently open
+                    // the winner/loser picker for the same physical point. The transaction
+                    // serializes both requests; reject a second record for the same pair
+                    // within five seconds. A real badminton match cannot finish and
+                    // produce another scored game between the same pair in that window.
+                    const duplicatePairWindowMs = 5000;
+                    const duplicatePairRecent = remoteTeams.some(remoteTeam =>
+                        (Array.isArray(remoteTeam.matchHistoryLog) ? remoteTeam.matchHistoryLog : []).some(log => {
+                            if (!log || String(log.result || '').toUpperCase() !== 'WIN') return false;
+                            const logSession = canonicalSessionKey(log.sessionId || log.timestamp);
+                            const sameSession = logSession === requestedSessionId ||
+                                (!log.sessionId && normalizeHistoryTimestamp(log.timestamp) >= normalizeHistoryTimestamp(requestedSessionId));
+                            const samePair = (
+                                String(remoteTeam.id) === String(winningTeamId) && String(log.opponentId) === String(defeatedTeamId)
+                            ) || (
+                                String(remoteTeam.id) === String(defeatedTeamId) && String(log.opponentId) === String(winningTeamId)
+                            );
+                            const recordedAt = Number(log.timestamp) || 0;
+                            return sameSession && samePair && recordedAt > 0 && Math.abs(now - recordedAt) <= duplicatePairWindowMs;
+                        })
+                    );
+                    if (duplicatePairRecent) {
+                        transactionBlockReason = "A score for these two teams was just recorded on another device. The duplicate point was blocked; refresh the scores.";
+                        return;
+                    }
+
                     const nextSeq = maxSeq + 1;
                     committedSequence = nextSeq;
                     const matchId = `${requestedSessionId}-${nextSeq}-${winningTeamId}-${defeatedTeamId}`;
@@ -7679,19 +7742,24 @@
             if(modal) modal.classList.add("hidden");
         }
 
-        function submitNewTeam() {
+        async function submitNewTeam() {
+            if (submitNewTeam._saving) return;
+            submitNewTeam._saving = true;
             const pinInput = document.getElementById("add-admin-pin").value;
             const nameInput = document.getElementById("new-team-name-input").value.trim().toUpperCase();
 
             if (pinInput !== ADMIN_PIN) {
+                submitNewTeam._saving = false;
                 alert("തെറ്റായ Admin PIN! / Incorrect PIN!");
                 return;
             }
             if (!nameInput) {
+                submitNewTeam._saving = false;
                 alert("ദയവായി ടീമിന്റെ പേര് നൽകുക! / Enter team name!");
                 return;
             }
             if (teams.some(t => t.name.trim().toUpperCase() === nameInput)) {
+                submitNewTeam._saving = false;
                 alert("ഈ പേര് മറ്റൊരു ടീമിന് നിലവിലുണ്ട്! / This team name is already in use!");
                 return;
             }
@@ -7723,11 +7791,24 @@
             if (isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams)) {
                 lastEndedChampionSnapshot.teams = wesmaDeepClone(teams);
             }
-            saveData();
             render();
             refreshChampionStatusLive();
-            closeAddTeamModal();
-            showToast("പുതിയ ടീമിനെ ചേർത്തു! / Team added!");
+            try {
+                const saved = await saveData();
+                if (saved) {
+                    closeAddTeamModal();
+                    showToast("പുതിയ ടീം Firebase-ൽ സേവ് ചെയ്തു! / Team added and synced!");
+                } else if (!dbRef || navigator.onLine === false) {
+                    // Preserve the existing offline-first behavior: the team remains
+                    // in the local backup and will be available on this device.
+                    closeAddTeamModal();
+                    showToast("ടീം ഈ ഫോണിൽ സേവ് ചെയ്തു. ഇന്റർനെറ്റ് ലഭിക്കുമ്പോൾ Sync ചെയ്യുക.");
+                } else {
+                    showToast("⚠️ ടീം ഈ ഫോണിൽ സൂക്ഷിച്ചു; Firebase sync പരാജയപ്പെട്ടു. വീണ്ടും കണക്ഷൻ പരിശോധിക്കുക.");
+                }
+            } finally {
+                submitNewTeam._saving = false;
+            }
         }
 
 
