@@ -3362,34 +3362,10 @@
             // opponent from the paired team's record.
             if (directLogs.length && directLogs.every(log => log.opponent)) return directLogs;
 
-            // If START has opened a fresh live session immediately after END MATCH,
-            // its new session timestamp can make the previous match rows look empty.
-            // Keep the last completed session's detail rows available until this new
-            // session records its own match; this is read-only and does not alter scores.
-            if (!isMatchEnded && lastEndedChampionSnapshot &&
-                Array.isArray(lastEndedChampionSnapshot.teams)) {
-                const archivedTeam = lastEndedChampionSnapshot.teams.find(
-                    t => String(t && t.id) === String(team.id)
-                );
-                const archivedStart = normalizeHistoryTimestamp(
-                    lastEndedChampionSnapshot.startedAt || lastEndedChampionSnapshot.sessionId
-                );
-                if (archivedTeam && archivedStart > 0) {
-                    const archivedLogs = (Array.isArray(archivedTeam.matchHistoryLog) ? archivedTeam.matchHistoryLog : [])
-                        .filter(log => {
-                            if (!log || !['WIN', 'LOSS', 'VOID'].includes(String(log.result || '').toUpperCase())) return false;
-                            const sid = normalizeHistoryTimestamp(log.sessionId);
-                            const stamp = normalizeHistoryTimestamp(log.timestamp);
-                            return sid ? sid === archivedStart : (!!stamp && stamp >= archivedStart);
-                        });
-                    const archivedDetails = dedupeMatchHistoryLogs(archivedLogs).map(log => ({
-                        ...log,
-                        opponent: String(log && log.opponent || '').trim(),
-                        durationMinutes: Math.max(0, Number(log && log.durationMinutes) || 0)
-                    })).filter(log => log.opponent);
-                    if (archivedDetails.length) return archivedDetails;
-                }
-            }
+            // Never fall back to a previous ended session while rendering the LIVE
+            // Play/details view. Archived opponent names belong to History only; using
+            // them here makes a freshly-started/zero-play session appear to contain
+            // old matches after Minus or team changes.
 
             /*
              * CROSS-TEAM RECOVERY
@@ -3586,12 +3562,7 @@
                     const stamp = normalizeHistoryTimestamp(log.timestamp);
                     return sid ? sid === epoch : (!!stamp && stamp >= epoch);
                 });
-                if (!hasCurrentLog) return {
-                    wins: Math.max(0, Number(team.wins) || 0),
-                    losses: Math.max(0, Number(team.losses) || 0),
-                    plays: Math.max(0, Number(team.played) || ((Number(team.wins)||0)+(Number(team.losses)||0))),
-                    hasLogs: false
-                };
+                if (!hasCurrentLog) return { wins: 0, losses: 0, plays: 0, hasLogs: false };
             }
             return getLiveSessionResultCounts(team);
         }
@@ -3634,7 +3605,7 @@
             const counts = getSessionAwareResultCounts(team);
             if (counts.hasLogs) return counts.plays;
             const epoch = getLiveSessionEpoch();
-            if (epoch && normalizeHistoryTimestamp(team.sessionId) !== epoch) return Math.max(0, Number(team.played) || ((Number(team.wins)||0)+(Number(team.losses)||0)));
+            if (epoch && normalizeHistoryTimestamp(team.sessionId) !== epoch) return 0;
             const wins = Math.max(0, Number(team.wins) || 0);
             const losses = Math.max(0, Number(team.losses) || 0);
             if (wins + losses > 0) return wins + losses;
@@ -6878,9 +6849,13 @@
                     return;
                 }
                 
-                if (getCurrentSessionWinCount(team) > 0) {
-                    const winLogs = getCurrentSessionMatchHistory(team).filter(m => m && String(m.result || '').toUpperCase() === 'WIN');
-                    const removedLog = sortLatestFirst(winLogs)[0] || null;
+                // Minus operates only on a real, reciprocal WIN/LOSS pair from the
+                // active session. Do not use display/recovery rows or archived History
+                // rows to choose a match: those can contain names that are not live plays.
+                const validatedWins = getValidatedCurrentSessionMatchLogs(team)
+                    .filter(m => m && String(m.result || '').toUpperCase() === 'WIN');
+                if (validatedWins.length > 0) {
+                    const removedLog = sortLatestFirst(validatedWins)[0] || null;
                     if (!removedLog) {
                         showToast("⚠️ ഈ വിജയത്തിന് ബന്ധപ്പെട്ട Match History ലഭ്യമല്ല. ഡാറ്റ മാറ്റിയിട്ടില്ല.");
                         return;
@@ -6905,7 +6880,8 @@
                         const sameOpponent = (m.opponentId != null && String(m.opponentId) === String(opponent.id)) || m.opponent === removedLog.opponent;
                         const sameTime = !removedLog.timestamp || normalizeHistoryTimestamp(m.timestamp) === normalizeHistoryTimestamp(removedLog.timestamp);
                         const sameSequence = removedSeq > 0 ? Number(m.seq) === removedSeq : !m.seq;
-                        return (removedMatchId && String(m.matchId || '') === removedMatchId) || (sameOpponent && sameTime && sameSequence);
+                        if (removedMatchId) return String(m.matchId || '') === removedMatchId;
+                        return sameOpponent && sameTime && sameSequence;
                     };
                     const rawWinLogIndex = rawWinnerLogs.findIndex(matchesRemovedWin);
                     if (rawWinLogIndex < 0) {
@@ -6919,8 +6895,8 @@
                         const opponentMatches = (m.opponentId != null && String(m.opponentId) === String(team.id)) || m.opponent === team.name;
                         const sameTime = !removedLog.timestamp || normalizeHistoryTimestamp(m.timestamp) === normalizeHistoryTimestamp(removedLog.timestamp);
                         const sameSequence = removedSeq > 0 ? Number(m.seq) === removedSeq : true;
-                        const sameMatch = removedMatchId && String(m.matchId || '') === removedMatchId;
-                        return (sameMatch && opponentMatches) || (opponentMatches && sameTime && sameSequence);
+                        if (removedMatchId) return String(m.matchId || '') === removedMatchId && opponentMatches;
+                        return opponentMatches && sameTime && sameSequence;
                     });
                     if (pairedLossIndex < 0) {
                         showToast("⚠️ ബന്ധപ്പെട്ട LOSS റെക്കോർഡ് കണ്ടെത്താനായില്ല. ഡാറ്റ മാറ്റിയിട്ടില്ല.");
@@ -6941,32 +6917,23 @@
                     opponent.losses = Math.max(0, (Number(opponent.losses) || 0) - 1);
                     opponent.played = getTeamPlayedCount(opponent);
                     opponent.matchHistoryLog = rawOpponentLogs.filter((m, index) => index !== pairedLossIndex);
-                    // Keep the ended-session read snapshot aligned before paired-log
-                    // validation; post-End-Match corrections must inspect these edits.
-                    if (isMatchEnded && lastEndedChampionSnapshot) lastEndedChampionSnapshot.teams = wesmaDeepClone(teams);
-                    // Rebuild counters and time from the remaining current-session logs.
-                    // This prevents stale PLAYED/time values after a point is removed.
+                    // When End Match is active, the paired-log validator reads the
+                    // ended-session snapshot. Refresh it with the edited raw logs
+                    // BEFORE recomputing, otherwise it would re-introduce the removed
+                    // match from the old snapshot.
+                    if (isMatchEnded && lastEndedChampionSnapshot) {
+                        lastEndedChampionSnapshot.teams = wesmaDeepClone(teams);
+                    }
+                    // Rebuild counts from the remaining reciprocal raw log pairs.
+                    // An empty result must produce exactly 0 wins/losses/plays/time.
                     recomputeCurrentSessionTeamCounters(team);
                     recomputeCurrentSessionTeamCounters(opponent);
-                    // Keep the global sequence monotonic; removed history entries must not reuse old IDs.
                     if (isMatchEnded && lastEndedChampionSnapshot) {
                         lastEndedChampionSnapshot.teams = wesmaDeepClone(teams);
                         lastEndedChampionSnapshot.totalPlays = calculateTotalPlays();
-                        lastEndedChampionSnapshot.totalMatches = Math.floor(lastEndedChampionSnapshot.totalPlays/2);
-                        const endedId = String(lastEndedChampionSnapshot.sessionId || tournamentStartTimestamp || '');
-                        const correctedTeams = wesmaDeepClone(teams);
-                        const correctedPlays = calculateTotalPlays();
-                        tournamentHistory = (tournamentHistory || []).map(row => String(row.sessionId || row.id || row.startTimestamp || '') === endedId
-                            ? { ...row, teams: correctedTeams, totalPlays: correctedPlays, totalMatches: Math.floor(correctedPlays/2), correctedAt: Date.now() }
-                            : row);
-                        if (dbRef) runFirebaseTransaction(dbRef.child("tournamentHistory"), current => {
-                            const rows = Array.isArray(current) ? wesmaDeepClone(current) : [];
-                            const at = rows.findIndex(row => row && String(row.sessionId || row.id || row.startTimestamp || '') === endedId);
-                            if (at < 0) rows.unshift(makeEndedSessionHistoryRow(endedId, correctedTeams, correctedPlays, lastEndedChampionSnapshot && lastEndedChampionSnapshot.endedAt));
-                            else rows[at] = { ...rows[at], teams: correctedTeams, totalPlays: correctedPlays, totalMatches: Math.floor(correctedPlays/2), correctedAt: Date.now() };
-                            return rows;
-                        }).then(result => { if (result.committed && Array.isArray(result.value)) tournamentHistory = dedupeHistoryRecords(result.value); })
-                          .catch(error => console.error('Ended-match correction archive sync failed:', error));
+                        lastEndedChampionSnapshot.totalMatches = Math.floor(lastEndedChampionSnapshot.totalPlays / 2);
+                        const archiveSaved = await persistEndedSessionCorrectionSnapshot();
+                        if (!archiveSaved) showToast("⚠️ സ്കോർ കുറച്ചു; End Match History archive sync സ്ഥിരീകരിച്ചിട്ടില്ല.");
                     }
 
                     const minusSyncSaved = await saveData();
@@ -8021,6 +7988,7 @@
 
             const newId = Math.max(Date.now(), ...teams.map(t => (Number(t.id) || 0) + 1));
             const randomBadgeBg = badgeColorsList[Math.floor(Math.random() * badgeColorsList.length)];
+            captureUndoSnapshot(`ADDED TEAM: ${nameInput}`);
 
             teams.push({
                 id: newId,
@@ -8059,8 +8027,11 @@
                     closeAddTeamModal();
                     showToast("ടീം ഈ ഫോണിൽ സേവ് ചെയ്തു. ഇന്റർനെറ്റ് ലഭിക്കുമ്പോൾ Sync ചെയ്യുക.");
                 } else {
-                    showToast("⚠️ ടീം ഈ ഫോണിൽ സൂക്ഷിച്ചു; Firebase sync പരാജയപ്പെട്ടു. വീണ്ടും കണക്ഷൻ പരിശോധിക്കുക.");
+                    showToast("⚠️ ടീം ഈ ഫോണിൽ മാത്രം ചേർത്തു; Firebase sync സ്ഥിരീകരിച്ചിട്ടില്ല. കണക്ഷൻ വന്നശേഷം വീണ്ടും Sync ചെയ്യുക.");
                 }
+            } catch (error) {
+                console.error("New team save failed:", error);
+                showToast("⚠️ ടീം ചേർത്തു; സേവ് പരാജയപ്പെട്ടു. വീണ്ടും ശ്രമിക്കുന്നതിന് മുമ്പ് Firebase കണക്ഷൻ പരിശോധിക്കുക.");
             } finally {
                 submitNewTeam._saving = false;
             }
