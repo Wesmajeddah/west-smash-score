@@ -6358,7 +6358,7 @@
             proceedFinishMatch();
         }
 
-        function proceedFinishMatch() {
+        async function proceedFinishMatch() {
             if (finishProcessing || isMatchEnded) {
                 showToast("Match Already Ended / This Match Was Already Processed");
                 return;
@@ -6398,18 +6398,35 @@
             if (dbRef) dbRef.child("sessionStartGuard").transaction(current => ({ ...(current || {}), active: false, endedAt: Date.now() }), error => { if (error) console.error("Start guard release failed:", error); }, false);
             updateMatchStatusBadge();
             updateOfficialCombinedSection();
-            // Local backup is synchronous and already contains the frozen session.
-            // Firebase archive/root sync continues in the background so End Match UI
-            // never hangs when a device temporarily loses its connection.
-            const historySyncPromise = savePermanentHistoryToStorage(preservedEndMatchTeams, preservedEndMatchPlays)
-                .catch(error => { console.error("End Match History sync failed:", error); return false; });
+            // Persist the immutable End Match snapshot locally before any asynchronous
+            // operation. Then wait for both the permanent History transaction and the
+            // shared scoring/root transaction to acknowledge their writes before
+            // presenting the completed report. A bounded wait keeps offline devices
+            // usable; timed-out writes remain queued and the local recovery copy remains.
             saveLocalBackup();
+            const historySyncPromise = savePermanentHistoryToStorage(preservedEndMatchTeams, preservedEndMatchPlays)
+                .catch(error => {
+                    console.error("End Match History sync failed:", error);
+                    return false;
+                });
             const rootSyncPromise = saveData();
-            Promise.allSettled([historySyncPromise, rootSyncPromise]).then(results => {
-                if (results.some(result => result.status === "rejected" || result.value === false)) {
-                    showToast("⚠️ End Match data is backed up on this device; please check Firebase sync.");
-                }
-            });
+            let endMatchSyncResults = null;
+            let endMatchSyncTimedOut = false;
+            try {
+                endMatchSyncResults = await Promise.race([
+                    Promise.allSettled([historySyncPromise, rootSyncPromise]),
+                    new Promise(resolve => setTimeout(() => {
+                        endMatchSyncTimedOut = true;
+                        resolve(null);
+                    }, 15000))
+                ]);
+            } catch (syncError) {
+                console.error("End Match persistence confirmation failed:", syncError);
+            }
+            if (endMatchSyncTimedOut || !endMatchSyncResults ||
+                endMatchSyncResults.some(result => result.status !== "fulfilled" || result.value === false)) {
+                showToast("⚠️ End Match report തയ്യാറാക്കി. ഈ ഫോണിൽ backup ഉണ്ട്; എല്ലാ ഫോണുകളിലും ഉറപ്പാക്കാൻ Firebase Sync സ്ഥിരീകരിക്കുക.");
+            }
 
             const modal = document.getElementById("finish-match-modal");
             const container = document.getElementById("finish-match-modal-content");
