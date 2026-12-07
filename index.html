@@ -3301,18 +3301,43 @@
             const modal = document.getElementById("last-defeated-history-modal");
             const content = document.getElementById("last-defeated-history-content");
             if (!modal || !content) return;
-            const currentEvents = getCurrentSessionLastDefeatedEvents();
-            const latest = (currentEvents.length ? currentEvents : getRetainedLastDefeatedEvents())[0] || null;
-            if (!latest) {
+
+            // Show the complete verified sequence, not only the newest defeat.
+            // Merge current-session and retained History snapshots, then collapse
+            // duplicate copies of the same match without dropping distinct games.
+            const combined = [
+                ...getCurrentSessionLastDefeatedEvents(),
+                ...getRetainedLastDefeatedEvents()
+            ].sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0) || (Number(b.seq) || 0) - (Number(a.seq) || 0));
+            const seen = new Set();
+            const events = combined.filter(event => {
+                if (!event) return false;
+                const key = event.matchId
+                    ? `match:${event.matchId}`
+                    : `legacy:${Number(event.timestamp) || 0}:${event.winnerId || event.winner}:${event.loserId || event.loser}`;
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
+
+            if (!events.length) {
                 content.innerHTML = `<div class="text-slate-500 italic text-center py-6">No verified match result is available yet.</div>`;
             } else {
-                content.innerHTML = `
-                    <div class="bg-[#fcfbf9] p-4 rounded-xl border border-[#e6decb] text-center">
-                        <div class="text-[9px] text-slate-500 font-black tracking-widest mb-2">LATEST VERIFIED MATCH</div>
-                        <div class="text-emerald-700 font-black text-sm uppercase break-words">${escapeHtml(latest.winner)}</div>
-                        <div class="text-slate-500 text-[10px] font-bold my-1">DEFEATED</div>
-                        <div class="text-rose-600 font-black text-sm uppercase break-words">${escapeHtml(latest.loser)}</div>
-                    </div>`;
+                content.innerHTML = events.map((event, index) => {
+                    const dateLabel = Number(event.timestamp) > 0
+                        ? new Date(Number(event.timestamp)).toLocaleString()
+                        : 'Time unavailable';
+                    return `
+                        <div class="bg-[#fcfbf9] p-3 rounded-xl border border-[#e6decb] text-center">
+                            <div class="flex items-center justify-between gap-2 mb-2">
+                                <span class="text-[9px] text-slate-500 font-black tracking-widest">MATCH ${events.length - index}</span>
+                                <span class="text-[9px] text-slate-400 font-semibold">${escapeHtml(dateLabel)}</span>
+                            </div>
+                            <div class="text-emerald-700 font-black text-sm uppercase break-words">${escapeHtml(event.winner || 'Unknown team')}</div>
+                            <div class="text-slate-500 text-[10px] font-bold my-1">DEFEATED</div>
+                            <div class="text-rose-600 font-black text-sm uppercase break-words">${escapeHtml(event.loser || 'Unknown team')}</div>
+                        </div>`;
+                }).join('');
             }
             modal.classList.remove("hidden");
         }
@@ -3534,11 +3559,11 @@
         }
 
         function getCurrentSessionWinCount(team) {
-            return getCurrentSessionMatchHistory(team).filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
+            return getSessionAwareResultCounts(team).wins;
         }
 
         function getCurrentSessionLossCount(team) {
-            return getCurrentSessionMatchHistory(team).filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
+            return getSessionAwareResultCounts(team).losses;
         }
 
         function getLiveSessionEpoch() {
@@ -3561,22 +3586,40 @@
         }
 
         function getSessionAwareResultCounts(team) {
+            if (!team) return { wins: 0, losses: 0, plays: 0, hasLogs: false };
             const epoch = getLiveSessionEpoch();
-            if (epoch && team && normalizeHistoryTimestamp(team.sessionId) !== epoch) {
-                const hasCurrentLog = (Array.isArray(team.matchHistoryLog) ? team.matchHistoryLog : []).some(log => {
-                    if (!log || !['WIN','LOSS'].includes(String(log.result || '').toUpperCase())) return false;
-                    const sid = normalizeHistoryTimestamp(log.sessionId);
-                    const stamp = normalizeHistoryTimestamp(log.timestamp);
-                    return sid ? sid === epoch : (!!stamp && stamp >= epoch);
-                });
-                if (!hasCurrentLog) return {
-                    wins: Math.max(0, Number(team.wins) || 0),
-                    losses: Math.max(0, Number(team.losses) || 0),
-                    plays: Math.max(0, Number(team.played) || ((Number(team.wins)||0)+(Number(team.losses)||0))),
-                    hasLogs: false
-                };
-            }
-            return getLiveSessionResultCounts(team);
+            const savedWins = Math.max(0, Number(team.wins) || 0);
+            const savedLosses = Math.max(0, Number(team.losses) || 0);
+            const savedPlays = Math.max(0, Number(team.played) || (savedWins + savedLosses));
+            const hasMatchingSession = !epoch || normalizeHistoryTimestamp(team.sessionId) === epoch;
+            const liveCounts = getLiveSessionResultCounts(team);
+
+            // On refresh, some older but valid Firebase records contain the saved
+            // WIN/LOSS counters while matchHistoryLog is absent or incomplete.
+            // Prefer complete logs when present; otherwise use the counters only
+            // when the team snapshot belongs to this session (or no epoch exists).
+            if (liveCounts.hasLogs && hasMatchingSession) return {
+                wins: Math.max(savedWins, liveCounts.wins),
+                losses: Math.max(savedLosses, liveCounts.losses),
+                plays: Math.max(savedPlays, liveCounts.plays, savedWins + savedLosses),
+                hasLogs: true
+            };
+            if (liveCounts.hasLogs) return liveCounts;
+            if (hasMatchingSession) return {
+                wins: savedWins,
+                losses: savedLosses,
+                plays: Math.max(savedPlays, savedWins + savedLosses),
+                hasLogs: false
+            };
+
+            // Preserve the legacy behavior for a team snapshot with no current
+            // session tag; do not turn a zero-log session into zero visible stats.
+            return {
+                wins: savedWins,
+                losses: savedLosses,
+                plays: savedPlays,
+                hasLogs: false
+            };
         }
 
         function reconcileLiveSessionTeamCounters() {
@@ -8730,7 +8773,11 @@
             const toast = document.getElementById("toast");
             const toastText = document.getElementById("toast-text");
             if(!toast || !toastText) return;
-            const message = String(text ?? "");
+            const message = String(text ?? "").trim();
+            // Suppress routine success, navigation, and informational popups.
+            // Only actionable warnings/errors remain visible to reduce disruption.
+            const importantNotice = /⚠️|\b(error|failed|failure|blocked|denied|permission|connection|timeout|timed out|did not respond|unavailable|not saved|could not|unable to)\b|പരാജയ|പിശക്|കണ്ടെത്താനായില്ല|സംരക്ഷിക്കാനായില്ല|സേവ് ആയില്ല|ലഭ്യമല്ല|പരിശോധിക്കുക|തടഞ്ഞു|അനുവദിച്ചിട്ടില്ല|ഡാറ്റ നഷ്ട|തെറ്റായ PIN/i.test(message);
+            if (!importantNotice) return;
             const now = Date.now();
             if (message === lastToastMessage && now - lastToastAt < 2500) return;
             lastToastMessage = message;
