@@ -2394,16 +2394,13 @@
 
         function openStartMatchConfirmModal() {
             triggerHapticFeedback([30]);
-            const existingSession = normalizeHistoryTimestamp(tournamentStartTimestamp) || resolveRecordedScoreSessionTimestamp();
-            if (existingSession) {
-                resumeExistingMatchSession(existingSession);
-                showToast("ഈ മാച്ച് സെഷൻ തുടർന്നു. നിലവിലുള്ള സ്കോറുകളും History-യും മാറ്റിയിട്ടില്ല.");
+            const activeSession = normalizeHistoryTimestamp(tournamentStartTimestamp);
+            if (activeSession && !isMatchEnded && !isTournamentLocked) {
+                resumeExistingMatchSession(activeSession);
+                showToast("നിലവിലെ LIVE മാച്ച് തുടർന്നു. സ്കോറുകളും History-യും മാറ്റിയിട്ടില്ല.");
                 return;
             }
-            if (hasRecordedMatchData()) {
-                showToast("⚠️ നിലവിലുള്ള സ്കോർ രേഖകളുണ്ട്; അവ സംരക്ഷിക്കാൻ START തടഞ്ഞു. ഡാറ്റ പരിശോധിക്കുക. Reset അമർത്തിയാൽ മാത്രമേ സ്കോർ മായൂ.");
-                return;
-            }
+            // Archived records must not prevent the Start confirmation from opening.
             const modal = document.getElementById("start-match-confirm-modal");
             if (modal) modal.classList.remove("hidden");
         }
@@ -2468,11 +2465,11 @@
 
         function executeStartFreshMatch() {
             if (historyPreviewLiveState) { showToast("History Preview ആണ്. RETURN TO LIVE അമർത്തിയ ശേഷം മാത്രം START ചെയ്യാം."); return; }
-            const existingSession = normalizeHistoryTimestamp(tournamentStartTimestamp) || resolveRecordedScoreSessionTimestamp();
-            if (existingSession) {
+            const existingSession = normalizeHistoryTimestamp(tournamentStartTimestamp);
+            if (existingSession && !isMatchEnded && !isTournamentLocked) {
                 closeStartMatchConfirmModal();
                 resumeExistingMatchSession(existingSession);
-                showToast("പഴയ സ്കോറുകൾ മാറ്റാതെ നിലവിലെ മാച്ച് തുടർന്നു.");
+                showToast("പഴയ സ്കോറുകൾ മാറ്റാതെ നിലവിലെ LIVE മാച്ച് തുടർന്നു.");
                 return;
             }
             if (hasRecordedMatchData()) {
@@ -3167,7 +3164,7 @@
                 teams.forEach(winner => {
                     const winnerLogs = Array.isArray(winner && winner.matchHistoryLog) ? winner.matchHistoryLog : [];
                     winnerLogs.filter(log => log && String(log.result || '').toUpperCase() === 'WIN').forEach(log => {
-                        const loser = teams.find(candidate => candidate && candidate.id !== winner.id &&
+                        const loser = teams.find(candidate => candidate && String(candidate.id) !== String(winner.id) &&
                             ((log.opponentId != null && String(candidate.id) === String(log.opponentId)) ||
                              (log.opponent && String(candidate.name) === String(log.opponent))));
                         if (!loser) return;
@@ -3192,11 +3189,12 @@
                 events = recovered.filter(event => {
                     const key = `${event.timestamp}:${event.winner}:${event.loser}`;
                     if (seen.has(key)) return false;
-                    seen.add(key); return true;
+                    seen.add(key);
+                    return true;
                 });
             }
             if (!events.length) {
-                content.innerHTML = `<div class="text-slate-500 italic text-center py-6">No paired match details are available in the saved records.</div>`;
+                content.innerHTML = `<div class="text-slate-500 italic text-center py-6">Saved paired match details are not available.</div>`;
             } else {
                 content.innerHTML = events.map((event, index) => {
                     const dateText = new Date(event.timestamp).toLocaleString("en-GB", {
@@ -3493,16 +3491,10 @@
                     team.losses = counts.losses;
                     team.played = counts.plays;
                 } else if (normalizeHistoryTimestamp(team.sessionId) !== epoch) {
-                    // Refresh/reconnect recovery: if this team has saved counters but
-                    // its session logs are missing or filtered out, preserve the
-                    // persisted counters instead of silently erasing them in memory.
-                    // Newly added teams naturally remain at zero.
-                    team.wins = Math.max(0, Number(team.wins) || 0);
-                    team.losses = Math.max(0, Number(team.losses) || 0);
-                    team.played = Math.max(
-                        0,
-                        Number(team.played) || (team.wins + team.losses)
-                    );
+                    // A team re-enabled/re-added from an older snapshot starts at zero.
+                    team.wins = 0;
+                    team.losses = 0;
+                    team.played = 0;
                 } else {
                     // Keep only counters already tagged to this exact live session.
                     team.wins = Math.max(0, Number(team.wins) || 0);
@@ -4350,52 +4342,11 @@
                 try {
                     // Confirm that this device is migrating to the CURRENT shared
                     // guard, not reviving an older session from a stale browser tab.
-                    let guardSnapshot = await dbRef.child("sessionStartGuard").once("value");
-                    let guard = guardSnapshot.val();
-                    let guardEpoch = normalizeHistoryTimestamp(
+                    const guardSnapshot = await dbRef.child("sessionStartGuard").once("value");
+                    const guard = guardSnapshot.val();
+                    const guardEpoch = normalizeHistoryTimestamp(
                         guard && (guard.startedAt || guard.sessionId)
                     );
-
-                    // Repair a split-brain state left by older refresh/reset flows:
-                    // root metadata says the LIVE match is running, but the guard was
-                    // left inactive. Only reactivate when the authoritative root still
-                    // has this exact start timestamp and is neither ended nor locked.
-                    if ((!guard || guard.active !== true) && guardEpoch !== targetNumber) {
-                        const rootSnapshot = await dbRef.once("value");
-                        const root = rootSnapshot.val() || {};
-                        const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                        const rootConfirmsLive = rootEpoch === targetNumber
-                            && root.isMatchEnded !== true
-                            && root.isTournamentLocked !== true;
-                        if (rootConfirmsLive) {
-                            const repairedGuard = await runFirebaseTransaction(
-                                dbRef.child("sessionStartGuard"),
-                                current => {
-                                    const currentGuard = current && typeof current === "object" ? current : {};
-                                    const currentEpoch = normalizeHistoryTimestamp(
-                                        currentGuard.startedAt || currentGuard.sessionId
-                                    );
-                                    if (currentGuard.active === true) return currentGuard;
-                                    if (currentEpoch > targetNumber) return;
-                                    return {
-                                        ...currentGuard,
-                                        active: true,
-                                        startedAt: targetNumber,
-                                        sessionId: target,
-                                        token: currentGuard.token || `recovered-${target}`
-                                    };
-                                }
-                            );
-                            if (repairedGuard.committed) {
-                                guardSnapshot = await dbRef.child("sessionStartGuard").once("value");
-                                guard = guardSnapshot.val();
-                                guardEpoch = normalizeHistoryTimestamp(
-                                    guard && (guard.startedAt || guard.sessionId)
-                                );
-                            }
-                        }
-                    }
-
                     if (!guard || guard.active !== true || !guardEpoch || String(guardEpoch) !== target) {
                         console.warn("Session epoch migration skipped: active Firebase guard does not match.", { target, guard });
                         return false;
@@ -4639,8 +4590,8 @@
                         <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${getDynamicBadgeTitle(t) ? ` <span class="dangerous-badge">${getDynamicBadgeTitle(t)}</span>` : ""}</span>
                         <div class="flex items-center gap-2 shrink-0">
                             <span class="text-[#5c4033] font-extrabold bg-white px-2 py-0.5 rounded border border-[#e6decb]">${played} Plays</span>
-                            <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${getSessionAwareResultCounts(t).hasLogs ? getSessionAwareResultCounts(t).wins : (Number(t.wins) || 0)} <i class="fa-solid fa-bolt text-[9px]"></i></span>
-                            <span class="text-[10px] text-rose-600 font-semibold flex items-center gap-1">${getSessionAwareResultCounts(t).hasLogs ? getSessionAwareResultCounts(t).losses : (Number(t.losses) || 0)} <i class="fa-solid fa-shield text-[9px]"></i></span>
+                            <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${getSessionAwareResultCounts(t).wins} <i class="fa-solid fa-bolt text-[9px]"></i></span>
+                            <span class="text-[10px] text-rose-600 font-semibold flex items-center gap-1">${getSessionAwareResultCounts(t).losses} <i class="fa-solid fa-shield text-[9px]"></i></span>
                         </div>
                     </div>
                 `;
@@ -7121,21 +7072,12 @@
                 // Resolve this team's current-session logs once per render.
                 // The previous three helper calls each rebuilt/filtered the same log
                 // list repeatedly, multiplying work on every score tap.
-                const currentSessionLogs = getCurrentSessionMatchHistory(team);
-                // Prefer exact current-session logs when available. If refresh has
-                // left saved counters without matching logs/session metadata, use
-                // the persisted counters as a non-destructive fallback.
                 const sessionCounts = getSessionAwareResultCounts(team);
-                const winsCount = sessionCounts.hasLogs
-                    ? sessionCounts.wins
-                    : Math.max(0, Number(team.wins) || 0);
-                const lossesCount = sessionCounts.hasLogs
-                    ? sessionCounts.losses
-                    : Math.max(0, Number(team.losses) || 0);
+                const winsCount = sessionCounts.wins;
+                const lossesCount = sessionCounts.losses;
                 const counterPlays = Math.max(0, Number(team.wins) || 0) + Math.max(0, Number(team.losses) || 0);
-                const logPlays = winsCount + lossesCount;
-                const playedCount = logPlays > 0
-                    ? Math.max(counterPlays, logPlays)
+                const playedCount = sessionCounts.plays > 0
+                    ? sessionCounts.plays
                     : (counterPlays > 0 ? counterPlays : Math.max(0, Number(team.played) || 0));
                 
                 let specialBadgeHtml = "";
@@ -7178,7 +7120,7 @@
                                     ${specialBadgeHtml}
                                     <!-- Dynamic Name Display with integrated Edit Pen Icon -->
                                     <div onclick="openCustomNameModal(${team.id}, '${escapeHtml(team.name)}')" class="text-xs sm:text-sm font-bold tracking-wide cursor-pointer flex-1 flex items-center justify-between hover:opacity-80 py-0.5 min-w-0" title="Click to edit name, status or delete">
-                                        <span class="leading-snug break-words pr-1 min-w-0 name-wrapper team-name-${((team.id - 1) % 5) + 1} font-black">${escapeHtml(team.name)}${getDynamicBadgeTitle(t) ? ` <span class="dangerous-badge">${getDynamicBadgeTitle(t)}</span>` : ""}</span>
+                                        <span class="leading-snug break-words pr-1 min-w-0 name-wrapper team-name-${((team.id - 1) % 5) + 1} font-black">${escapeHtml(team.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${dynamicBadgeTitle}</span>` : ""}</span>
                                         <i class="fa-solid fa-pen text-[10px] text-[#8c6239] shrink-0 ml-1 hover:scale-125 transition-all"></i>
                                     </div>
                                 </div>
@@ -7412,7 +7354,7 @@
                     btn.className = "w-full bg-white hover:bg-[#fff8f7] text-slate-900 font-extrabold py-3.5 px-4 rounded-2xl border-2 border-slate-200 text-xs sm:text-sm text-left transition-all cursor-pointer flex flex-col gap-1 shadow-sm";
                     btn.innerHTML = `
                         <div class="flex items-center justify-between w-full pointer-events-none gap-2">
-                            <span class="defeated-option-team-name uppercase tracking-wider font-extrabold text-[#5c4033] text-xs sm:text-sm name-wrapper flex-1">${escapeHtml(t.name)}${getDynamicBadgeTitle(t) ? ` <span class="dangerous-badge">${getDynamicBadgeTitle(t)}</span>` : ""}</span>
+                            <span class="defeated-option-team-name uppercase tracking-wider font-extrabold text-[#5c4033] text-xs sm:text-sm name-wrapper flex-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${dynamicBadgeTitle}</span>` : ""}</span>
                             <span class="defeated-select-label text-[10px] text-rose-700 font-bold bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 uppercase shrink-0 flex items-center gap-1"><i class="fa-solid fa-hand-pointer"></i> Select</span><span class="defeated-selected-mark hidden text-[10px] font-black text-emerald-700 items-center gap-1"><i class="fa-solid fa-circle-check"></i> SELECTED</span>
                         </div>
                         <div class="text-[10px] text-slate-500 font-medium italic pointer-events-none">${lastDefeatedText}</div>
