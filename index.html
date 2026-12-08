@@ -2963,6 +2963,26 @@
             return sortLatestFirst(currentDetails)[0] || null;
         }
 
+        function shouldUseEndedSessionSnapshotForDetails() {
+            if (!lastEndedChampionSnapshot || !Array.isArray(lastEndedChampionSnapshot.teams)) return false;
+            if (isMatchEnded) return true;
+            const activeStart = normalizeHistoryTimestamp(tournamentStartTimestamp);
+            const endedStart = normalizeHistoryTimestamp(
+                lastEndedChampionSnapshot.startedAt || lastEndedChampionSnapshot.sessionId
+            );
+            if (!endedStart) return false;
+            if (!activeStart || activeStart <= endedStart) return true;
+            const hasNewSessionMatch = (Array.isArray(teams) ? teams : []).some(team =>
+                (Array.isArray(team && team.matchHistoryLog) ? team.matchHistoryLog : []).some(log => {
+                    if (!log || !['WIN', 'LOSS', 'VOID'].includes(String(log.result || '').toUpperCase())) return false;
+                    const logSession = normalizeHistoryTimestamp(log.sessionId);
+                    const stamp = normalizeHistoryTimestamp(log.timestamp);
+                    return logSession === activeStart || (!logSession && stamp >= activeStart);
+                })
+            );
+            return !hasNewSessionMatch;
+        }
+
         function getCurrentSessionStartTimestamp() {
             const activeStart = normalizeHistoryTimestamp(tournamentStartTimestamp);
             const endedStart = normalizeHistoryTimestamp(
@@ -3003,7 +3023,7 @@
         function getCurrentSessionLastDefeatedEvents() {
             const sessionStart = getCurrentSessionStartTimestamp();
             if (!sessionStart) return [];
-            const sessionTeams = (isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams))
+            const sessionTeams = shouldUseEndedSessionSnapshotForDetails()
                 ? lastEndedChampionSnapshot.teams
                 : (Array.isArray(teams) ? teams : []);
             if (!sessionTeams.length) return [];
@@ -3132,7 +3152,11 @@
             if (!modal || !content) return;
             const events = getCurrentSessionLastDefeatedEvents();
             if (!events.length) {
-                content.innerHTML = `<div class="text-slate-500 italic text-center py-6">No completed match in the current live session yet.</div>`;
+                const archivedAvailable = shouldUseEndedSessionSnapshotForDetails() &&
+                    lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams);
+                content.innerHTML = archivedAvailable
+                    ? `<div class="text-amber-700 text-xs font-semibold text-center py-6">The saved tournament snapshot is available, but no valid WIN/LOSS detail rows could be reconstructed. The saved records have not been changed.</div>`
+                    : `<div class="text-slate-500 italic text-center py-6">No completed match details are available in this session.</div>`;
             } else {
                 content.innerHTML = events.map((event, index) => {
                     const dateText = new Date(event.timestamp).toLocaleString("en-GB", {
@@ -3213,7 +3237,7 @@
             // Firebase listener. Always prefer the immutable ended-session snapshot
             // for this detail view when it exists, so the exact match rows are read
             // from the same data that was captured at END MATCH.
-            const endedTeams = (isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams))
+            const endedTeams = shouldUseEndedSessionSnapshotForDetails()
                 ? lastEndedChampionSnapshot.teams
                 : null;
             const sessionTeams = endedTeams || (Array.isArray(teams) ? teams : []);
@@ -7167,7 +7191,7 @@
             // One score action at a time. The + flow must always resolve to exactly
             // one WIN + one LOSS record for the selected pair.
             if (pendingWinActionInProgress || pendingWinCommitInProgress) return;
-            if (isTournamentLocked || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
+            if ((isTournamentLocked && !isMatchEnded) || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
                 showToast("സ്കോർ രേഖപ്പെടുത്താൻ ആദ്യം START അമർത്തുക.");
                 return;
             }
@@ -7434,7 +7458,7 @@
                 return;
             }
 
-            if (isTournamentLocked || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
+            if ((isTournamentLocked && !isMatchEnded) || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
                 showToast("മാച്ച് സെഷൻ ലഭ്യമല്ല. ആദ്യം START ചെയ്യുക.");
                 finishPendingWin();
                 return;
