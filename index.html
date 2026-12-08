@@ -1942,9 +1942,9 @@
             }
             if (historyCache.has(teamKey)) return historyCache.get(teamKey);
 
-            // Special tag: at least five first-place finishes in the latest seven completed History records.
-            const recentHistoryRows = sortLatestFirst(historyRows).slice(0, 7);
-            if (recentHistoryRows.length < 7) {
+            // Special tag: first place in ALL of the latest six completed History records.
+            const recentHistoryRows = sortLatestFirst(historyRows).slice(0, 6);
+            if (recentHistoryRows.length < 6) {
                 historyCache.set(teamKey, "");
                 return "";
             }
@@ -1961,7 +1961,7 @@
                 }
             });
 
-            if (firstPlaceCount < 5) {
+            if (firstPlaceCount < 6) {
                 historyCache.set(teamKey, "");
                 return "";
             }
@@ -1977,7 +1977,7 @@
                 "GAME CHANGER"
             ];
             if (!window.wesmaSpecialTagPhraseCache) window.wesmaSpecialTagPhraseCache = {};
-            const cacheKey = `${teamKey}:seven-history:${firstPlaceCount}`;
+            const cacheKey = `${teamKey}:six-history:${firstPlaceCount}`;
             if (!window.wesmaSpecialTagPhraseCache[cacheKey]) {
                 const previous = Number(window.wesmaSpecialTagPhraseCache.__lastIndex);
                 let next = Math.floor(Math.random() * phrases.length);
@@ -2049,14 +2049,14 @@
         render();
 
         const WESMA_FIREBASE_CONFIG = {
-            apiKey: "AIzaSyDtEnvrV_Vb2EDFNem5nlsgh3K_WCNn-Yk",
-            authDomain: "wesmajed.firebaseapp.com",
-            databaseURL: "https://wesmajed-default-rtdb.europe-west1.firebasedatabase.app",
-            projectId: "wesmajed",
-            storageBucket: "wesmajed.firebasestorage.app",
-            messagingSenderId: "709789387374",
-            appId: "1:709789387374:web:e0f6b34ea8fce42511b47f",
-            measurementId: "G-RD5990405J"
+            apiKey: "AIzaSyAQhe2noBtY5cpaMgMTPXRn5BCnMm_RM18",
+            authDomain: "west-smash.firebaseapp.com",
+            databaseURL: "https://west-smash-default-rtdb.firebaseio.com",
+            projectId: "west-smash",
+            storageBucket: "west-smash.firebasestorage.app",
+            messagingSenderId: "129493554627",
+            appId: "1:129493554627:web:7f53ac649760f3b46e1976",
+            measurementId: "G-QK2BQKR08T"
         };
         const WESMA_ADMIN_UID = "JbxyfAryiVVEa6MolR5nwDAMevZ2";
         let wesmaAuth = null;
