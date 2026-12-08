@@ -2963,26 +2963,6 @@
             return sortLatestFirst(currentDetails)[0] || null;
         }
 
-        function shouldUseEndedSessionSnapshotForDetails() {
-            if (!lastEndedChampionSnapshot || !Array.isArray(lastEndedChampionSnapshot.teams)) return false;
-            if (isMatchEnded) return true;
-            const activeStart = normalizeHistoryTimestamp(tournamentStartTimestamp);
-            const endedStart = normalizeHistoryTimestamp(
-                lastEndedChampionSnapshot.startedAt || lastEndedChampionSnapshot.sessionId
-            );
-            if (!endedStart) return false;
-            if (!activeStart || activeStart <= endedStart) return true;
-            const hasNewSessionMatch = (Array.isArray(teams) ? teams : []).some(team =>
-                (Array.isArray(team && team.matchHistoryLog) ? team.matchHistoryLog : []).some(log => {
-                    if (!log || !['WIN', 'LOSS', 'VOID'].includes(String(log.result || '').toUpperCase())) return false;
-                    const logSession = normalizeHistoryTimestamp(log.sessionId);
-                    const stamp = normalizeHistoryTimestamp(log.timestamp);
-                    return logSession === activeStart || (!logSession && stamp >= activeStart);
-                })
-            );
-            return !hasNewSessionMatch;
-        }
-
         function getCurrentSessionStartTimestamp() {
             const activeStart = normalizeHistoryTimestamp(tournamentStartTimestamp);
             const endedStart = normalizeHistoryTimestamp(
@@ -3021,53 +3001,84 @@
         }
 
         function getCurrentSessionLastDefeatedEvents() {
+            // Build the list from each winner's defeat records, but validate each
+            // record against BOTH sides of the current-session match logs.
+            // Important: sequence numbers alone are not globally unique across
+            // devices/teams, so they must never be used as a de-duplication key.
             const sessionStart = getCurrentSessionStartTimestamp();
-            if (!sessionStart) return [];
-            const sessionTeams = shouldUseEndedSessionSnapshotForDetails()
+            if (!sessionStart || !Array.isArray(teams)) return [];
+            const currentSessionId = String(sessionStart);
+            const sessionTeams = isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams)
                 ? lastEndedChampionSnapshot.teams
-                : (Array.isArray(teams) ? teams : []);
-            if (!sessionTeams.length) return [];
-            const isInSession = item => {
-                if (!item) return false;
-                const sid = normalizeHistoryTimestamp(item.sessionId);
-                const stamp = normalizeHistoryTimestamp(item.timestamp);
-                return sid ? sid === sessionStart : (!!stamp && stamp >= sessionStart);
-            };
+                : teams;
             const events = [];
-            const add = (winner, loser, record, log) => {
-                if (!winner || !loser || String(winner.id) === String(loser.id)) return;
-                const timestamp = normalizeHistoryTimestamp(record && record.timestamp) || normalizeHistoryTimestamp(log && log.timestamp);
-                const matchId = String((record && record.matchId) || (log && log.matchId) || '');
-                const seq = Number((record && record.seq) || (log && log.seq)) || 0;
-                if (!timestamp && !matchId && !seq) return;
-                events.push({ winner: String(winner.name || ''), loser: String(loser.name || ''), winnerId: winner.id, loserId: loser.id, matchId, seq, timestamp: timestamp || sessionStart, durationMinutes: Math.max(0, Number((record && record.durationMinutes) || (log && log.durationMinutes)) || 0) });
-            };
+
             sessionTeams.forEach(winner => {
-                if (!winner) return;
-                (Array.isArray(winner.defeatedDetails) ? winner.defeatedDetails : []).filter(isInSession).forEach(detail => {
-                    const loser = sessionTeams.find(other => other && (
-                        (detail.teamId != null && String(other.id) === String(detail.teamId)) ||
-                        (detail.teamId == null && String(other.name || '') === String(detail.name || ''))
+                if (!winner || !Array.isArray(winner.defeatedDetails)) return;
+                const winnerLogs = getCurrentSessionMatchHistory(winner);
+
+                winner.defeatedDetails.forEach(defeat => {
+                    if (!defeat || !defeat.name) return;
+                    const defeatSessionId = String(defeat.sessionId || '');
+                    const timestamp = normalizeHistoryTimestamp(defeat.timestamp);
+                    if (defeatSessionId) {
+                        if (defeatSessionId !== currentSessionId) return;
+                    } else if (!timestamp || timestamp < sessionStart) {
+                        return;
+                    }
+                    if (!timestamp) return;
+
+                    const seq = Number(defeat.seq) || 0;
+                    const matchId = String(defeat.matchId || '');
+                    const loser = sessionTeams.find(team => team && (
+                        (defeat.teamId != null && String(team.id) === String(defeat.teamId)) ||
+                        (defeat.teamId == null && team.name === defeat.name) ||
+                        (defeat.teamId == null && winnerLogs.some(log => log && String(log.result || '').toUpperCase() === 'WIN' &&
+                            (matchId ? String(log.matchId || '') === matchId : ((!seq || Number(log.seq) === seq) && normalizeHistoryTimestamp(log.timestamp) === timestamp)) &&
+                            log.opponentId != null && String(log.opponentId) === String(team.id)))
                     ));
-                    if (loser) add(winner, loser, detail, null);
-                });
-                // Legacy recovery: either side's surviving match log can restore a row.
-                getCurrentSessionMatchHistory(winner).filter(isInSession).forEach(log => {
-                    const result = String(log.result || '').toUpperCase();
-                    if (result !== 'WIN' && result !== 'LOSS') return;
-                    const opponent = sessionTeams.find(other => other && (
-                        (log.opponentId != null && String(other.id) === String(log.opponentId)) ||
-                        (log.opponentId == null && String(other.name || '') === String(log.opponent || ''))
-                    ));
-                    if (!opponent) return;
-                    if (result === 'WIN') add(winner, opponent, null, log);
-                    else add(opponent, winner, null, log);
+                    if (!loser || String(loser.id) === String(winner.id)) return;
+
+                    const matchesOpponent = (log, opponent) => {
+                        if (!log || !opponent) return false;
+                        const idMatches = log.opponentId != null && String(log.opponentId) === String(opponent.id);
+                        const nameMatches = String(log.opponent || '') === String(opponent.name || '');
+                        return idMatches || nameMatches;
+                    };
+                    const hasWin = winnerLogs.some(log =>
+                        String(log.result || '').toUpperCase() === 'WIN' &&
+                        (matchId ? String(log.matchId || '') === matchId : ((!seq || Number(log.seq) === seq) && normalizeHistoryTimestamp(log.timestamp) === timestamp)) && matchesOpponent(log, loser)
+                    );
+                    const hasLoss = getCurrentSessionMatchHistory(loser).some(log =>
+                        String(log.result || '').toUpperCase() === 'LOSS' &&
+                        (matchId ? String(log.matchId || '') === matchId : ((!seq || Number(log.seq) === seq) && normalizeHistoryTimestamp(log.timestamp) === timestamp)) && matchesOpponent(log, winner)
+                    );
+                    if (!hasWin || !hasLoss) return;
+
+                    events.push({
+                        winner: winner.name,
+                        loser: loser.name,
+                        winnerId: winner.id,
+                        loserId: loser.id,
+                        matchId,
+                        seq,
+                        timestamp,
+                        durationMinutes: Number(defeat.durationMinutes) || 0
+                    });
                 });
             });
-            events.sort((a,b) => (b.timestamp-a.timestamp) || (b.seq-a.seq));
+
+            events.sort((a, b) => (b.timestamp - a.timestamp) || (b.seq - a.seq));
+            // Distinct matches remain distinct even if different devices produced
+            // the same sequence number. Only duplicate copies of the SAME pairing
+            // and sequence are collapsed.
             const seen = new Set();
             return events.filter(event => {
-                const key = event.matchId ? `id:${event.matchId}` : `fallback:${event.timestamp}:${event.winnerId}:${event.loserId}`;
+                const key = event.matchId
+                    ? `match-id:${event.matchId}`
+                    : (event.seq > 0
+                        ? `match:${event.seq}:${event.winnerId}:${event.loserId}`
+                        : `legacy:${event.timestamp}:${event.winnerId}:${event.loserId}`);
                 if (seen.has(key)) return false;
                 seen.add(key);
                 return true;
@@ -3152,11 +3163,7 @@
             if (!modal || !content) return;
             const events = getCurrentSessionLastDefeatedEvents();
             if (!events.length) {
-                const archivedAvailable = shouldUseEndedSessionSnapshotForDetails() &&
-                    lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams);
-                content.innerHTML = archivedAvailable
-                    ? `<div class="text-amber-700 text-xs font-semibold text-center py-6">The saved tournament snapshot is available, but no valid WIN/LOSS detail rows could be reconstructed. The saved records have not been changed.</div>`
-                    : `<div class="text-slate-500 italic text-center py-6">No completed match details are available in this session.</div>`;
+                content.innerHTML = `<div class="text-slate-500 italic text-center py-6">No completed match in the current live session yet.</div>`;
             } else {
                 content.innerHTML = events.map((event, index) => {
                     const dateText = new Date(event.timestamp).toLocaleString("en-GB", {
@@ -3237,7 +3244,7 @@
             // Firebase listener. Always prefer the immutable ended-session snapshot
             // for this detail view when it exists, so the exact match rows are read
             // from the same data that was captured at END MATCH.
-            const endedTeams = shouldUseEndedSessionSnapshotForDetails()
+            const endedTeams = (isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams))
                 ? lastEndedChampionSnapshot.teams
                 : null;
             const sessionTeams = endedTeams || (Array.isArray(teams) ? teams : []);
@@ -3410,45 +3417,15 @@
         }
 
         function getLiveSessionResultCounts(team) {
-            if (!team) return { wins: 0, losses: 0, plays: 0, hasLogs: false };
             const logs = getCurrentSessionMatchHistory(team).filter(log =>
                 log && ['WIN', 'LOSS'].includes(String(log.result || '').toUpperCase())
             );
-            let wins = logs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
-            let losses = logs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
-
-            // Some existing records have the persisted defeatedDetails but one or
-            // both paired matchHistoryLog rows are missing. Reconcile counts from
-            // those saved match events; never infer a winner from `played` alone.
-            const epoch = getLiveSessionEpoch();
-            const sourceTeams = (isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams))
-                ? lastEndedChampionSnapshot.teams
-                : (Array.isArray(teams) ? teams : []);
-            const inLiveSession = detail => {
-                if (!detail) return false;
-                const sid = normalizeHistoryTimestamp(detail.sessionId);
-                const stamp = normalizeHistoryTimestamp(detail.timestamp);
-                return sid ? (!epoch || sid === epoch) : (!!stamp && (!epoch || stamp >= epoch));
+            return {
+                wins: logs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length,
+                losses: logs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length,
+                plays: logs.length,
+                hasLogs: logs.length > 0
             };
-            let savedWins = 0;
-            let savedLosses = 0;
-            sourceTeams.forEach(winner => {
-                if (!winner) return;
-                (Array.isArray(winner.defeatedDetails) ? winner.defeatedDetails : []).forEach(detail => {
-                    if (!inLiveSession(detail)) return;
-                    const loser = sourceTeams.find(other => other && (
-                        (detail.teamId != null && String(other.id) === String(detail.teamId)) ||
-                        (detail.teamId == null && String(other.name || '') === String(detail.name || ''))
-                    ));
-                    if (!loser) return;
-                    if (String(winner.id) === String(team.id)) savedWins++;
-                    if (String(loser.id) === String(team.id)) savedLosses++;
-                });
-            });
-            wins = Math.max(wins, savedWins);
-            losses = Math.max(losses, savedLosses);
-            const plays = wins + losses;
-            return { wins, losses, plays, hasLogs: logs.length > 0 || savedWins > 0 || savedLosses > 0 };
         }
 
         function getSessionAwareResultCounts(team) {
@@ -3460,13 +3437,7 @@
                     const stamp = normalizeHistoryTimestamp(log.timestamp);
                     return sid ? sid === epoch : (!!stamp && stamp >= epoch);
                 });
-                const hasCurrentDefeatDetail = (Array.isArray(team.defeatedDetails) ? team.defeatedDetails : []).some(detail => {
-                    if (!detail) return false;
-                    const sid = normalizeHistoryTimestamp(detail.sessionId);
-                    const stamp = normalizeHistoryTimestamp(detail.timestamp);
-                    return sid ? sid === epoch : (!!stamp && stamp >= epoch);
-                });
-                if (!hasCurrentLog && !hasCurrentDefeatDetail) return {
+                if (!hasCurrentLog) return {
                     wins: Math.max(0, Number(team.wins) || 0),
                     losses: Math.max(0, Number(team.losses) || 0),
                     plays: Math.max(0, Number(team.played) || ((Number(team.wins)||0)+(Number(team.losses)||0))),
@@ -4582,16 +4553,14 @@
                 .map((t, originalIndex) => ({ team: t, originalIndex, played: getTeamPlayedCount(t) }))
                 .sort((a, b) => b.played - a.played || a.originalIndex - b.originalIndex)
                 .forEach(({ team: t, played }) => {
-                const colorClass = `team-name-${((((Number(t.id) || 1) - 1) % 5) + 1)}`;
-                const dynamicBadgeTitle = getDynamicBadgeTitle(t);
-                const resultCounts = getSessionAwareResultCounts(t);
+                let colorClass = `team-name-${((((Number(t.id) || 1) - 1) % 5) + 1)}`;
                 html += `
                     <div class="bg-[#fcfbf9] p-2.5 rounded-xl border border-[#e6decb] flex justify-between items-center text-xs text-slate-800">
-                        <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${escapeHtml(dynamicBadgeTitle)}</span>` : ""}</span>
+                        <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${dynamicBadgeTitle}</span>` : ""}</span>
                         <div class="flex items-center gap-2 shrink-0">
                             <span class="text-[#5c4033] font-extrabold bg-white px-2 py-0.5 rounded border border-[#e6decb]">${played} Plays</span>
-                            <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${resultCounts.wins} <i class="fa-solid fa-bolt text-[9px]"></i></span>
-                            <span class="text-[10px] text-rose-600 font-semibold flex items-center gap-1">${resultCounts.losses} <i class="fa-solid fa-shield text-[9px]"></i></span>
+                            <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${getCurrentSessionWinCount(t)} <i class="fa-solid fa-bolt text-[9px]"></i></span>
+                            <span class="text-[10px] text-rose-600 font-semibold flex items-center gap-1">${getCurrentSessionLossCount(t)} <i class="fa-solid fa-shield text-[9px]"></i></span>
                         </div>
                     </div>
                 `;
@@ -4680,30 +4649,25 @@
 
         function showTeamInfoDetail(teamId, type) {
             triggerHapticFeedback([30]);
-            const team = teams.find(t => String(t.id) === String(teamId));
+            const team = teams.find(t => t.id === teamId);
             if (!team) return;
 
             const modal = document.getElementById("team-info-detail-modal");
             const content = document.getElementById("team-info-detail-content");
             if (!modal || !content) return;
 
-            const colorClass = `team-name-${((((Number(team.id) || 1) - 1) % 5) + 1)}`;
+            let colorClass = `team-name-${(((team.id - 1) % 5) + 1)}`;
             const liveBadge = getDynamicBadgeTitle(team);
-            let html = `<div class="font-bold ${colorClass} text-xs uppercase text-center border-b border-[#e6decb] pb-2 name-wrapper">${escapeHtml(team.name)}${liveBadge ? ` <span class="dangerous-badge">${escapeHtml(liveBadge)}</span>` : ""}</div>`;
+            let html = `<div class="font-bold ${colorClass} text-xs uppercase text-center border-b border-[#e6decb] pb-2 name-wrapper">${escapeHtml(team.name)}${liveBadge ? ` <span class="dangerous-badge">${liveBadge}</span>` : ""}</div>`;
             const currentMatchLogs = getCurrentSessionMatchHistory(team);
-            const currentWinLogs = currentMatchLogs.filter(m => String(m.result || '').toUpperCase() === 'WIN');
-            const currentLossLogs = currentMatchLogs.filter(m => String(m.result || '').toUpperCase() === 'LOSS');
-            const savedCounts = getSessionAwareResultCounts(team);
-            const winCount = savedCounts.wins;
-            const lossCount = savedCounts.losses;
-            const playedCount = Math.max(savedCounts.plays, currentWinLogs.length + currentLossLogs.length);
+            const currentWinLogs = currentMatchLogs.filter(m => m.result === 'WIN');
+            const currentLossLogs = currentMatchLogs.filter(m => m.result === 'LOSS');
+            let playedCount = currentWinLogs.length + currentLossLogs.length;
 
             if (type === 'wins') {
-                html += `<div class="text-emerald-700 font-semibold flex items-center gap-1.5"><i class="fa-solid fa-trophy"></i> ജയിച്ച കളികൾ / Wins: (${winCount})</div>`;
+                html += `<div class="text-emerald-700 font-semibold flex items-center gap-1.5"><i class="fa-solid fa-trophy"></i> ജയിച്ച കളികൾ / Wins: (${currentWinLogs.length})</div>`;
                 if (currentWinLogs.length === 0) {
-                    html += winCount > 0
-                        ? `<div class="text-amber-700 text-[10px] font-semibold">Saved WIN count: ${winCount}. Match-by-match details are unavailable in the saved log.</div>`
-                        : `<div class="text-slate-500 italic">ആരെയും തോൽപ്പിച്ചിട്ടില്ല / No wins.</div>`;
+                    html += `<div class="text-slate-500 italic">ആരെയും തോൽപ്പിച്ചിട്ടില്ല / No wins.</div>`;
                 } else {
                     html += `<div class="space-y-1.5 pt-1">`;
                     let winMatches = sortLatestFirst(currentWinLogs);
@@ -4719,7 +4683,7 @@
                     html += `</div>`;
                 }
             } else if (type === 'losses') {
-                html += `<div class="text-rose-600 font-semibold flex items-center gap-1.5"><i class="fa-solid fa-circle-xmark"></i> തോറ്റ കളികൾ / Losses: (${lossCount})</div>`;
+                html += `<div class="text-rose-600 font-semibold flex items-center gap-1.5"><i class="fa-solid fa-circle-xmark"></i> തോറ്റ കളികൾ / Losses: (${currentLossLogs.length})</div>`;
                 
                 let lossMatches = sortLatestFirst(currentLossLogs.map(m => ({
                     winner: m.opponent,
@@ -4727,9 +4691,7 @@
                     durationMinutes: m.durationMinutes
                 })));
                 if (lossMatches.length === 0) {
-                    html += lossCount > 0
-                        ? `<div class="text-amber-700 text-[10px] font-semibold">Saved LOSS count: ${lossCount}. Match-by-match details are unavailable in the saved log.</div>`
-                        : `<div class="text-slate-500 italic">ആരോടും തോറ്റിട്ടില്ല / No losses.</div>`;
+                    html += `<div class="text-slate-500 italic">ആരോടും തോറ്റിട്ടില്ല / No losses.</div>`;
                 } else {
                     html += `<div class="space-y-1.5 pt-1">`;
                     lossMatches.forEach((m, idx) => {
@@ -4747,14 +4709,12 @@
                 html += `<div class="text-[#5c4033] font-semibold flex items-center gap-1.5"><i class="fa-solid fa-gamepad"></i> ആകെ കളിച്ച കളികൾ / Total Matches: (${playedCount})</div>`;
                 
                 html += `<div class="grid grid-cols-2 gap-1 my-1">
-                    <div class="bg-emerald-50 border border-emerald-300 px-1 py-1 rounded text-center"><span class="text-[8px] text-emerald-700 uppercase font-bold">Win:</span> <span class="text-[11px] font-black text-emerald-800">${winCount} 🏆</span></div>
-                    <div class="bg-rose-50 border border-rose-300 px-1 py-1 rounded text-center"><span class="text-[8px] text-rose-600 uppercase font-bold">Loss:</span> <span class="text-[11px] font-black text-rose-700">${lossCount} ❌</span></div>
+                    <div class="bg-emerald-50 border border-emerald-300 px-1 py-1 rounded text-center"><span class="text-[8px] text-emerald-700 uppercase font-bold">Win:</span> <span class="text-[11px] font-black text-emerald-800">${currentWinLogs.length} 🏆</span></div>
+                    <div class="bg-rose-50 border border-rose-300 px-1 py-1 rounded text-center"><span class="text-[8px] text-rose-600 uppercase font-bold">Loss:</span> <span class="text-[11px] font-black text-rose-700">${currentLossLogs.length} ❌</span></div>
                 </div>`;
 
                 if (currentMatchLogs.length === 0) {
-                    html += playedCount > 0
-                        ? `<div class="text-amber-700 text-[10px] font-semibold">Saved Play Count: ${playedCount} (Wins: ${winCount}, Losses: ${lossCount}). Individual match rows are unavailable.</div>`
-                        : `<div class="text-slate-500 italic">ഈ സെഷനിൽ കളികൾ കളിച്ചിട്ടില്ല / No matches in this session.</div>`;
+                    html += `<div class="text-slate-500 italic">ഈ സെഷനിൽ കളികൾ കളിച്ചിട്ടില്ല / No matches in this session.</div>`;
                 } else {
                     html += `<div class="space-y-1.5 pt-1">`;
                     sortLatestFirst(currentMatchLogs).forEach((m, idx) => {
@@ -7191,7 +7151,7 @@
             // One score action at a time. The + flow must always resolve to exactly
             // one WIN + one LOSS record for the selected pair.
             if (pendingWinActionInProgress || pendingWinCommitInProgress) return;
-            if ((isTournamentLocked && !isMatchEnded) || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
+            if (isTournamentLocked || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
                 showToast("സ്കോർ രേഖപ്പെടുത്താൻ ആദ്യം START അമർത്തുക.");
                 return;
             }
@@ -7458,7 +7418,7 @@
                 return;
             }
 
-            if ((isTournamentLocked && !isMatchEnded) || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
+            if (isTournamentLocked || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
                 showToast("മാച്ച് സെഷൻ ലഭ്യമല്ല. ആദ്യം START ചെയ്യുക.");
                 finishPendingWin();
                 return;
