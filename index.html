@@ -4239,15 +4239,9 @@
                     const scoredLogs = dedupeMatchHistoryLogs(Array.isArray(remoteTeam.matchHistoryLog) ? remoteTeam.matchHistoryLog : [])
                         .filter(log => log && ['WIN', 'LOSS'].includes(String(log.result || '').toUpperCase()));
                     remoteTeam.matchHistoryLog = dedupeMatchHistoryLogs(remoteTeam.matchHistoryLog || []);
-                    // Keep already-persisted aggregate totals when older/legacy records
-                    // do not have a complete matchHistoryLog. Logs may confirm a higher
-                    // total, but must never silently reduce a previously saved total.
-                    const loggedWins = scoredLogs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
-                    const loggedLosses = scoredLogs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
-                    const loggedMinutes = scoredLogs.reduce((sum, log) => sum + Math.max(0, Number(log.durationMinutes) || 0), 0);
-                    remoteTeam.wins = Math.max(0, Number(remoteTeam.wins) || 0, loggedWins);
-                    remoteTeam.losses = Math.max(0, Number(remoteTeam.losses) || 0, loggedLosses);
-                    remoteTeam.totalTimeSpentMinutes = Math.max(0, Number(remoteTeam.totalTimeSpentMinutes) || 0, loggedMinutes);
+                    remoteTeam.wins = scoredLogs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
+                    remoteTeam.losses = scoredLogs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
+                    remoteTeam.totalTimeSpentMinutes = scoredLogs.reduce((sum, log) => sum + Math.max(0, Number(log.durationMinutes) || 0), 0);
                 }
                 remoteTeam.played = Math.max(0, Number(remoteTeam.wins) || 0) + Math.max(0, Number(remoteTeam.losses) || 0);
             });
@@ -4266,14 +4260,9 @@
                         team.matchHistoryLog = dedupeMatchHistoryLogs(team.matchHistoryLog);
                         const remainingScoredLogs = team.matchHistoryLog.filter(log => log &&
                             ['WIN', 'LOSS'].includes(String(log.result || '').toUpperCase()));
-                        // Removing orphaned detail rows must not erase historical
-                        // aggregate totals that were stored before per-match logs existed.
-                        const remainingWins = remainingScoredLogs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
-                        const remainingLosses = remainingScoredLogs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
-                        const remainingMinutes = remainingScoredLogs.reduce((sum, log) => sum + Math.max(0, Number(log.durationMinutes) || 0), 0);
-                        team.wins = Math.max(0, Number(team.wins) || 0, remainingWins);
-                        team.losses = Math.max(0, Number(team.losses) || 0, remainingLosses);
-                        team.totalTimeSpentMinutes = Math.max(0, Number(team.totalTimeSpentMinutes) || 0, remainingMinutes);
+                        team.wins = remainingScoredLogs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
+                        team.losses = remainingScoredLogs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
+                        team.totalTimeSpentMinutes = remainingScoredLogs.reduce((sum, log) => sum + Math.max(0, Number(log.durationMinutes) || 0), 0);
                     }
                     team.defeatedDetails = (Array.isArray(team.defeatedDetails) ? team.defeatedDetails : []).filter(detail => detail &&
                         !deletedTeamIds.has(String(detail.teamId || detail.id || '')) &&
@@ -4564,7 +4553,6 @@
                 .map((t, originalIndex) => ({ team: t, originalIndex, played: getTeamPlayedCount(t) }))
                 .sort((a, b) => b.played - a.played || a.originalIndex - b.originalIndex)
                 .forEach(({ team: t, played }) => {
-                const dynamicBadgeTitle = getDynamicBadgeTitle(t);
                 let colorClass = `team-name-${((((Number(t.id) || 1) - 1) % 5) + 1)}`;
                 html += `
                     <div class="bg-[#fcfbf9] p-2.5 rounded-xl border border-[#e6decb] flex justify-between items-center text-xs text-slate-800">
