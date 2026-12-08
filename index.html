@@ -3460,10 +3460,16 @@
                     team.losses = counts.losses;
                     team.played = counts.plays;
                 } else if (normalizeHistoryTimestamp(team.sessionId) !== epoch) {
-                    // A team re-enabled/re-added from an older snapshot starts at zero.
-                    team.wins = 0;
-                    team.losses = 0;
-                    team.played = 0;
+                    // Refresh/reconnect recovery: if this team has saved counters but
+                    // its session logs are missing or filtered out, preserve the
+                    // persisted counters instead of silently erasing them in memory.
+                    // Newly added teams naturally remain at zero.
+                    team.wins = Math.max(0, Number(team.wins) || 0);
+                    team.losses = Math.max(0, Number(team.losses) || 0);
+                    team.played = Math.max(
+                        0,
+                        Number(team.played) || (team.wins + team.losses)
+                    );
                 } else {
                     // Keep only counters already tagged to this exact live session.
                     team.wins = Math.max(0, Number(team.wins) || 0);
@@ -7042,8 +7048,16 @@
                 // The previous three helper calls each rebuilt/filtered the same log
                 // list repeatedly, multiplying work on every score tap.
                 const currentSessionLogs = getCurrentSessionMatchHistory(team);
-                const winsCount = currentSessionLogs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
-                const lossesCount = currentSessionLogs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
+                // Prefer exact current-session logs when available. If refresh has
+                // left saved counters without matching logs/session metadata, use
+                // the persisted counters as a non-destructive fallback.
+                const sessionCounts = getSessionAwareResultCounts(team);
+                const winsCount = sessionCounts.hasLogs
+                    ? sessionCounts.wins
+                    : Math.max(0, Number(team.wins) || 0);
+                const lossesCount = sessionCounts.hasLogs
+                    ? sessionCounts.losses
+                    : Math.max(0, Number(team.losses) || 0);
                 const counterPlays = Math.max(0, Number(team.wins) || 0) + Math.max(0, Number(team.losses) || 0);
                 const logPlays = winsCount + lossesCount;
                 const playedCount = logPlays > 0
