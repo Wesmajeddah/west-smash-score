@@ -3161,9 +3161,42 @@
             const modal = document.getElementById("last-defeated-history-modal");
             const content = document.getElementById("last-defeated-history-content");
             if (!modal || !content) return;
-            const events = getCurrentSessionLastDefeatedEvents();
+            let events = getCurrentSessionLastDefeatedEvents();
+            if (!events.length && Array.isArray(teams)) {
+                const recovered = [];
+                teams.forEach(winner => {
+                    const winnerLogs = Array.isArray(winner && winner.matchHistoryLog) ? winner.matchHistoryLog : [];
+                    winnerLogs.filter(log => log && String(log.result || '').toUpperCase() === 'WIN').forEach(log => {
+                        const loser = teams.find(candidate => candidate && candidate.id !== winner.id &&
+                            ((log.opponentId != null && String(candidate.id) === String(log.opponentId)) ||
+                             (log.opponent && String(candidate.name) === String(log.opponent))));
+                        if (!loser) return;
+                        const loserLogs = Array.isArray(loser.matchHistoryLog) ? loser.matchHistoryLog : [];
+                        const pairedLoss = loserLogs.find(loss => loss &&
+                            String(loss.result || '').toUpperCase() === 'LOSS' &&
+                            (log.matchId && loss.matchId
+                                ? String(log.matchId) === String(loss.matchId)
+                                : (normalizeHistoryTimestamp(log.timestamp) > 0 &&
+                                   normalizeHistoryTimestamp(log.timestamp) === normalizeHistoryTimestamp(loss.timestamp))));
+                        if (!pairedLoss) return;
+                        recovered.push({
+                            winner: winner.name, loser: loser.name,
+                            timestamp: normalizeHistoryTimestamp(log.timestamp) || normalizeHistoryTimestamp(pairedLoss.timestamp),
+                            durationMinutes: Number(log.durationMinutes || pairedLoss.durationMinutes) || 0,
+                            seq: Number(log.seq) || 0
+                        });
+                    });
+                });
+                recovered.sort((a, b) => b.timestamp - a.timestamp || b.seq - a.seq);
+                const seen = new Set();
+                events = recovered.filter(event => {
+                    const key = `${event.timestamp}:${event.winner}:${event.loser}`;
+                    if (seen.has(key)) return false;
+                    seen.add(key); return true;
+                });
+            }
             if (!events.length) {
-                content.innerHTML = `<div class="text-slate-500 italic text-center py-6">No completed match in the current live session yet.</div>`;
+                content.innerHTML = `<div class="text-slate-500 italic text-center py-6">No paired match details are available in the saved records.</div>`;
             } else {
                 content.innerHTML = events.map((event, index) => {
                     const dateText = new Date(event.timestamp).toLocaleString("en-GB", {
@@ -4603,11 +4636,11 @@
                 let colorClass = `team-name-${((((Number(t.id) || 1) - 1) % 5) + 1)}`;
                 html += `
                     <div class="bg-[#fcfbf9] p-2.5 rounded-xl border border-[#e6decb] flex justify-between items-center text-xs text-slate-800">
-                        <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${dynamicBadgeTitle}</span>` : ""}</span>
+                        <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${getDynamicBadgeTitle(t) ? ` <span class="dangerous-badge">${getDynamicBadgeTitle(t)}</span>` : ""}</span>
                         <div class="flex items-center gap-2 shrink-0">
                             <span class="text-[#5c4033] font-extrabold bg-white px-2 py-0.5 rounded border border-[#e6decb]">${played} Plays</span>
-                            <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${getCurrentSessionWinCount(t)} <i class="fa-solid fa-bolt text-[9px]"></i></span>
-                            <span class="text-[10px] text-rose-600 font-semibold flex items-center gap-1">${getCurrentSessionLossCount(t)} <i class="fa-solid fa-shield text-[9px]"></i></span>
+                            <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${getSessionAwareResultCounts(t).hasLogs ? getSessionAwareResultCounts(t).wins : (Number(t.wins) || 0)} <i class="fa-solid fa-bolt text-[9px]"></i></span>
+                            <span class="text-[10px] text-rose-600 font-semibold flex items-center gap-1">${getSessionAwareResultCounts(t).hasLogs ? getSessionAwareResultCounts(t).losses : (Number(t.losses) || 0)} <i class="fa-solid fa-shield text-[9px]"></i></span>
                         </div>
                     </div>
                 `;
@@ -7145,7 +7178,7 @@
                                     ${specialBadgeHtml}
                                     <!-- Dynamic Name Display with integrated Edit Pen Icon -->
                                     <div onclick="openCustomNameModal(${team.id}, '${escapeHtml(team.name)}')" class="text-xs sm:text-sm font-bold tracking-wide cursor-pointer flex-1 flex items-center justify-between hover:opacity-80 py-0.5 min-w-0" title="Click to edit name, status or delete">
-                                        <span class="leading-snug break-words pr-1 min-w-0 name-wrapper team-name-${((team.id - 1) % 5) + 1} font-black">${escapeHtml(team.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${dynamicBadgeTitle}</span>` : ""}</span>
+                                        <span class="leading-snug break-words pr-1 min-w-0 name-wrapper team-name-${((team.id - 1) % 5) + 1} font-black">${escapeHtml(team.name)}${getDynamicBadgeTitle(t) ? ` <span class="dangerous-badge">${getDynamicBadgeTitle(t)}</span>` : ""}</span>
                                         <i class="fa-solid fa-pen text-[10px] text-[#8c6239] shrink-0 ml-1 hover:scale-125 transition-all"></i>
                                     </div>
                                 </div>
@@ -7379,7 +7412,7 @@
                     btn.className = "w-full bg-white hover:bg-[#fff8f7] text-slate-900 font-extrabold py-3.5 px-4 rounded-2xl border-2 border-slate-200 text-xs sm:text-sm text-left transition-all cursor-pointer flex flex-col gap-1 shadow-sm";
                     btn.innerHTML = `
                         <div class="flex items-center justify-between w-full pointer-events-none gap-2">
-                            <span class="defeated-option-team-name uppercase tracking-wider font-extrabold text-[#5c4033] text-xs sm:text-sm name-wrapper flex-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${dynamicBadgeTitle}</span>` : ""}</span>
+                            <span class="defeated-option-team-name uppercase tracking-wider font-extrabold text-[#5c4033] text-xs sm:text-sm name-wrapper flex-1">${escapeHtml(t.name)}${getDynamicBadgeTitle(t) ? ` <span class="dangerous-badge">${getDynamicBadgeTitle(t)}</span>` : ""}</span>
                             <span class="defeated-select-label text-[10px] text-rose-700 font-bold bg-rose-50 px-2.5 py-1 rounded-lg border border-rose-200 uppercase shrink-0 flex items-center gap-1"><i class="fa-solid fa-hand-pointer"></i> Select</span><span class="defeated-selected-mark hidden text-[10px] font-black text-emerald-700 items-center gap-1"><i class="fa-solid fa-circle-check"></i> SELECTED</span>
                         </div>
                         <div class="text-[10px] text-slate-500 font-medium italic pointer-events-none">${lastDefeatedText}</div>
