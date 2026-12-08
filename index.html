@@ -3001,11 +3001,9 @@
         }
 
         function getCurrentSessionLastDefeatedEvents() {
-            // Saved defeatedDetails are the primary record. Requiring both paired
-            // WIN and LOSS logs hid valid defeat entries after partial device sync.
             const sessionStart = getCurrentSessionStartTimestamp();
             if (!sessionStart) return [];
-            const sessionTeams = isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams)
+            const sessionTeams = (isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams))
                 ? lastEndedChampionSnapshot.teams
                 : (Array.isArray(teams) ? teams : []);
             if (!sessionTeams.length) return [];
@@ -3013,43 +3011,28 @@
                 if (!item) return false;
                 const sid = normalizeHistoryTimestamp(item.sessionId);
                 const stamp = normalizeHistoryTimestamp(item.timestamp);
-                if (sid) return sid === sessionStart;
-                return !!stamp && stamp >= sessionStart;
+                return sid ? sid === sessionStart : (!!stamp && stamp >= sessionStart);
             };
             const events = [];
-            const addEvent = (winner, loser, record, fallbackLog) => {
+            const add = (winner, loser, record, log) => {
                 if (!winner || !loser || String(winner.id) === String(loser.id)) return;
-                const timestamp = normalizeHistoryTimestamp(record && record.timestamp) ||
-                    normalizeHistoryTimestamp(fallbackLog && fallbackLog.timestamp);
-                const matchId = String((record && record.matchId) || (fallbackLog && fallbackLog.matchId) || '');
-                const seq = Number((record && record.seq) || (fallbackLog && fallbackLog.seq)) || 0;
+                const timestamp = normalizeHistoryTimestamp(record && record.timestamp) || normalizeHistoryTimestamp(log && log.timestamp);
+                const matchId = String((record && record.matchId) || (log && log.matchId) || '');
+                const seq = Number((record && record.seq) || (log && log.seq)) || 0;
                 if (!timestamp && !matchId && !seq) return;
-                events.push({
-                    winner: String(winner.name || ''),
-                    loser: String(loser.name || ''),
-                    winnerId: winner.id,
-                    loserId: loser.id,
-                    matchId,
-                    seq,
-                    timestamp: timestamp || sessionStart,
-                    durationMinutes: Math.max(0, Number((record && record.durationMinutes) ||
-                        (fallbackLog && fallbackLog.durationMinutes)) || 0)
-                });
+                events.push({ winner: String(winner.name || ''), loser: String(loser.name || ''), winnerId: winner.id, loserId: loser.id, matchId, seq, timestamp: timestamp || sessionStart, durationMinutes: Math.max(0, Number((record && record.durationMinutes) || (log && log.durationMinutes)) || 0) });
             };
-
-            sessionTeams.forEach(team => {
-                if (!team) return;
-                const details = Array.isArray(team.defeatedDetails) ? team.defeatedDetails : [];
-                details.filter(isInSession).forEach(detail => {
+            sessionTeams.forEach(winner => {
+                if (!winner) return;
+                (Array.isArray(winner.defeatedDetails) ? winner.defeatedDetails : []).filter(isInSession).forEach(detail => {
                     const loser = sessionTeams.find(other => other && (
                         (detail.teamId != null && String(other.id) === String(detail.teamId)) ||
                         (detail.teamId == null && String(other.name || '') === String(detail.name || ''))
                     ));
-                    if (loser) addEvent(team, loser, detail, null);
+                    if (loser) add(winner, loser, detail, null);
                 });
-
-                // Recover legacy rows from either surviving side of matchHistoryLog.
-                getCurrentSessionMatchHistory(team).filter(isInSession).forEach(log => {
+                // Legacy recovery: either side's surviving match log can restore a row.
+                getCurrentSessionMatchHistory(winner).filter(isInSession).forEach(log => {
                     const result = String(log.result || '').toUpperCase();
                     if (result !== 'WIN' && result !== 'LOSS') return;
                     const opponent = sessionTeams.find(other => other && (
@@ -3057,19 +3040,14 @@
                         (log.opponentId == null && String(other.name || '') === String(log.opponent || ''))
                     ));
                     if (!opponent) return;
-                    if (result === 'WIN') addEvent(team, opponent, null, log);
-                    else addEvent(opponent, team, null, log);
+                    if (result === 'WIN') add(winner, opponent, null, log);
+                    else add(opponent, winner, null, log);
                 });
             });
-
-            events.sort((a, b) => (b.timestamp - a.timestamp) || (b.seq - a.seq));
+            events.sort((a,b) => (b.timestamp-a.timestamp) || (b.seq-a.seq));
             const seen = new Set();
             return events.filter(event => {
-                const key = event.matchId
-                    ? `match-id:${event.matchId}`
-                    : (event.seq > 0
-                        ? `match:${event.seq}:${event.winnerId}:${event.loserId}`
-                        : `legacy:${event.timestamp}:${event.winnerId}:${event.loserId}`);
+                const key = event.matchId ? `id:${event.matchId}` : `fallback:${event.timestamp}:${event.winnerId}:${event.loserId}`;
                 if (seen.has(key)) return false;
                 seen.add(key);
                 return true;
@@ -3408,15 +3386,45 @@
         }
 
         function getLiveSessionResultCounts(team) {
+            if (!team) return { wins: 0, losses: 0, plays: 0, hasLogs: false };
             const logs = getCurrentSessionMatchHistory(team).filter(log =>
                 log && ['WIN', 'LOSS'].includes(String(log.result || '').toUpperCase())
             );
-            return {
-                wins: logs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length,
-                losses: logs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length,
-                plays: logs.length,
-                hasLogs: logs.length > 0
+            let wins = logs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
+            let losses = logs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
+
+            // Some existing records have the persisted defeatedDetails but one or
+            // both paired matchHistoryLog rows are missing. Reconcile counts from
+            // those saved match events; never infer a winner from `played` alone.
+            const epoch = getLiveSessionEpoch();
+            const sourceTeams = (isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams))
+                ? lastEndedChampionSnapshot.teams
+                : (Array.isArray(teams) ? teams : []);
+            const inLiveSession = detail => {
+                if (!detail) return false;
+                const sid = normalizeHistoryTimestamp(detail.sessionId);
+                const stamp = normalizeHistoryTimestamp(detail.timestamp);
+                return sid ? (!epoch || sid === epoch) : (!!stamp && (!epoch || stamp >= epoch));
             };
+            let savedWins = 0;
+            let savedLosses = 0;
+            sourceTeams.forEach(winner => {
+                if (!winner) return;
+                (Array.isArray(winner.defeatedDetails) ? winner.defeatedDetails : []).forEach(detail => {
+                    if (!inLiveSession(detail)) return;
+                    const loser = sourceTeams.find(other => other && (
+                        (detail.teamId != null && String(other.id) === String(detail.teamId)) ||
+                        (detail.teamId == null && String(other.name || '') === String(detail.name || ''))
+                    ));
+                    if (!loser) return;
+                    if (String(winner.id) === String(team.id)) savedWins++;
+                    if (String(loser.id) === String(team.id)) savedLosses++;
+                });
+            });
+            wins = Math.max(wins, savedWins);
+            losses = Math.max(losses, savedLosses);
+            const plays = wins + losses;
+            return { wins, losses, plays, hasLogs: logs.length > 0 || savedWins > 0 || savedLosses > 0 };
         }
 
         function getSessionAwareResultCounts(team) {
@@ -3428,7 +3436,13 @@
                     const stamp = normalizeHistoryTimestamp(log.timestamp);
                     return sid ? sid === epoch : (!!stamp && stamp >= epoch);
                 });
-                if (!hasCurrentLog) return {
+                const hasCurrentDefeatDetail = (Array.isArray(team.defeatedDetails) ? team.defeatedDetails : []).some(detail => {
+                    if (!detail) return false;
+                    const sid = normalizeHistoryTimestamp(detail.sessionId);
+                    const stamp = normalizeHistoryTimestamp(detail.timestamp);
+                    return sid ? sid === epoch : (!!stamp && stamp >= epoch);
+                });
+                if (!hasCurrentLog && !hasCurrentDefeatDetail) return {
                     wins: Math.max(0, Number(team.wins) || 0),
                     losses: Math.max(0, Number(team.losses) || 0),
                     plays: Math.max(0, Number(team.played) || ((Number(team.wins)||0)+(Number(team.losses)||0))),
@@ -4547,15 +4561,13 @@
                 const colorClass = `team-name-${((((Number(t.id) || 1) - 1) % 5) + 1)}`;
                 const dynamicBadgeTitle = getDynamicBadgeTitle(t);
                 const resultCounts = getSessionAwareResultCounts(t);
-                const winCount = resultCounts.wins;
-                const lossCount = resultCounts.losses;
                 html += `
                     <div class="bg-[#fcfbf9] p-2.5 rounded-xl border border-[#e6decb] flex justify-between items-center text-xs text-slate-800">
                         <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${escapeHtml(dynamicBadgeTitle)}</span>` : ""}</span>
                         <div class="flex items-center gap-2 shrink-0">
                             <span class="text-[#5c4033] font-extrabold bg-white px-2 py-0.5 rounded border border-[#e6decb]">${played} Plays</span>
-                            <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${winCount} <i class="fa-solid fa-bolt text-[9px]"></i></span>
-                            <span class="text-[10px] text-rose-600 font-semibold flex items-center gap-1">${lossCount} <i class="fa-solid fa-shield text-[9px]"></i></span>
+                            <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${resultCounts.wins} <i class="fa-solid fa-bolt text-[9px]"></i></span>
+                            <span class="text-[10px] text-rose-600 font-semibold flex items-center gap-1">${resultCounts.losses} <i class="fa-solid fa-shield text-[9px]"></i></span>
                         </div>
                     </div>
                 `;
@@ -4651,7 +4663,6 @@
             const content = document.getElementById("team-info-detail-content");
             if (!modal || !content) return;
 
-            type = String(type || '').toLowerCase();
             const colorClass = `team-name-${((((Number(team.id) || 1) - 1) % 5) + 1)}`;
             const liveBadge = getDynamicBadgeTitle(team);
             let html = `<div class="font-bold ${colorClass} text-xs uppercase text-center border-b border-[#e6decb] pb-2 name-wrapper">${escapeHtml(team.name)}${liveBadge ? ` <span class="dangerous-badge">${escapeHtml(liveBadge)}</span>` : ""}</div>`;
@@ -4659,15 +4670,15 @@
             const currentWinLogs = currentMatchLogs.filter(m => String(m.result || '').toUpperCase() === 'WIN');
             const currentLossLogs = currentMatchLogs.filter(m => String(m.result || '').toUpperCase() === 'LOSS');
             const savedCounts = getSessionAwareResultCounts(team);
-            const winCount = savedCounts.hasLogs ? currentWinLogs.length : savedCounts.wins;
-            const lossCount = savedCounts.hasLogs ? currentLossLogs.length : savedCounts.losses;
-            const playedCount = savedCounts.hasLogs ? currentWinLogs.length + currentLossLogs.length : savedCounts.plays;
+            const winCount = savedCounts.wins;
+            const lossCount = savedCounts.losses;
+            const playedCount = Math.max(savedCounts.plays, currentWinLogs.length + currentLossLogs.length);
 
             if (type === 'wins') {
                 html += `<div class="text-emerald-700 font-semibold flex items-center gap-1.5"><i class="fa-solid fa-trophy"></i> ജയിച്ച കളികൾ / Wins: (${winCount})</div>`;
                 if (currentWinLogs.length === 0) {
                     html += winCount > 0
-                        ? `<div class="text-amber-700 text-[10px] font-semibold">Saved WIN count: ${winCount}. Individual match-detail rows are not present in this session log.</div>`
+                        ? `<div class="text-amber-700 text-[10px] font-semibold">Saved WIN count: ${winCount}. Match-by-match details are unavailable in the saved log.</div>`
                         : `<div class="text-slate-500 italic">ആരെയും തോൽപ്പിച്ചിട്ടില്ല / No wins.</div>`;
                 } else {
                     html += `<div class="space-y-1.5 pt-1">`;
@@ -4693,7 +4704,7 @@
                 })));
                 if (lossMatches.length === 0) {
                     html += lossCount > 0
-                        ? `<div class="text-amber-700 text-[10px] font-semibold">Saved LOSS count: ${lossCount}. Individual match-detail rows are not present in this session log.</div>`
+                        ? `<div class="text-amber-700 text-[10px] font-semibold">Saved LOSS count: ${lossCount}. Match-by-match details are unavailable in the saved log.</div>`
                         : `<div class="text-slate-500 italic">ആരോടും തോറ്റിട്ടില്ല / No losses.</div>`;
                 } else {
                     html += `<div class="space-y-1.5 pt-1">`;
@@ -4718,7 +4729,7 @@
 
                 if (currentMatchLogs.length === 0) {
                     html += playedCount > 0
-                        ? `<div class="text-amber-700 text-[10px] font-semibold">Saved Play Count: ${playedCount} (Wins: ${winCount}, Losses: ${lossCount}). Individual match-detail rows are not present in this session log.</div>`
+                        ? `<div class="text-amber-700 text-[10px] font-semibold">Saved Play Count: ${playedCount} (Wins: ${winCount}, Losses: ${lossCount}). Individual match rows are unavailable.</div>`
                         : `<div class="text-slate-500 italic">ഈ സെഷനിൽ കളികൾ കളിച്ചിട്ടില്ല / No matches in this session.</div>`;
                 } else {
                     html += `<div class="space-y-1.5 pt-1">`;
