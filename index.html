@@ -3030,13 +3030,20 @@
 
                     const seq = Number(defeat.seq) || 0;
                     const matchId = String(defeat.matchId || '');
-                    const loser = sessionTeams.find(team => team && (
-                        (defeat.teamId != null && String(team.id) === String(defeat.teamId)) ||
-                        (defeat.teamId == null && team.name === defeat.name) ||
-                        (defeat.teamId == null && winnerLogs.some(log => log && String(log.result || '').toUpperCase() === 'WIN' &&
-                            (matchId ? String(log.matchId || '') === matchId : ((!seq || Number(log.seq) === seq) && normalizeHistoryTimestamp(log.timestamp) === timestamp)) &&
-                            log.opponentId != null && String(log.opponentId) === String(team.id)))
-                    ));
+                    const loser = sessionTeams.find(team => team &&
+                        String(team.id) !== String(winner.id) && (
+                            (defeat.teamId != null && String(team.id) === String(defeat.teamId)) ||
+                            String(team.name || '').trim() === String(defeat.name || '').trim() ||
+                            winnerLogs.some(log => log &&
+                                String(log.result || '').toUpperCase() === 'WIN' &&
+                                (matchId ? String(log.matchId || '') === matchId :
+                                    ((!seq || Number(log.seq) === seq) &&
+                                     normalizeHistoryTimestamp(log.timestamp) === timestamp)) &&
+                                ((log.opponentId != null && String(log.opponentId) === String(team.id)) ||
+                                 String(log.opponent || '').trim() === String(team.name || '').trim())
+                            )
+                        )
+                    );
                     if (!loser || String(loser.id) === String(winner.id)) return;
 
                     const matchesOpponent = (log, opponent) => {
@@ -3053,7 +3060,10 @@
                         String(log.result || '').toUpperCase() === 'LOSS' &&
                         (matchId ? String(log.matchId || '') === matchId : ((!seq || Number(log.seq) === seq) && normalizeHistoryTimestamp(log.timestamp) === timestamp)) && matchesOpponent(log, winner)
                     );
-                    if (!hasWin || !hasLoss) return;
+                    // A winner-side WIN log plus its saved defeatedDetails entry is
+                    // sufficient to show the actual opponent name. Some older records
+                    // were saved before the loser's paired LOSS log was written.
+                    if (!hasWin && !hasLoss) return;
 
                     events.push({
                         winner: winner.name,
@@ -4302,19 +4312,18 @@
         async function ensureFirebaseTeamsSessionEpoch(targetEpoch) {
             const targetNumber = normalizeHistoryTimestamp(targetEpoch);
             const target = targetNumber > 0 ? String(targetNumber) : String(targetEpoch || "").trim();
-            if (!dbRef || !target || !targetNumber) return false;
+            if (!dbRef || !target) return false;
             if (remoteTeamsSessionEpoch === target) return true;
             if (sessionEpochSyncPromise && sessionEpochSyncTarget === target) return sessionEpochSyncPromise;
 
             sessionEpochSyncTarget = target;
             sessionEpochSyncPromise = (async () => {
                 try {
-                    // First check the authoritative teams node. If it is already tagged
-                    // with this session, a stale local cache/guard must not block scoring.
+                    // Read the server's team records first. If they are already tagged
+                    // to this exact session, no guard migration is necessary.
                     const initialTeamsSnapshot = await dbRef.child("teams").once("value");
                     const initialTeams = initialTeamsSnapshot.val();
                     if (!Array.isArray(initialTeams) || !initialTeams.length) return false;
-
                     const initialEpochs = initialTeams.map(team =>
                         normalizeHistoryTimestamp(team && team.sessionId)
                     );
@@ -4324,47 +4333,37 @@
                         return true;
                     }
 
-                    // A migration is safe only if root metadata still identifies this
-                    // exact timestamp as the current LIVE session. This prevents an old
-                    // phone/tab from reviving a finished or superseded match.
+                    // Repair an inactive/missing guard only when root metadata confirms
+                    // this exact session is still LIVE. Never revive an ended/newer match.
                     const rootSnapshot = await dbRef.once("value");
                     const root = rootSnapshot.val() || {};
                     const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                    const rootConfirmsLive = rootEpoch === targetNumber &&
-                        root.isMatchEnded !== true &&
-                        root.isTournamentLocked !== true;
-                    if (!rootConfirmsLive) {
-                        console.warn("Session epoch sync blocked: Firebase root does not confirm this exact LIVE session.", {
+                    if (rootEpoch !== targetNumber || root.isMatchEnded === true || root.isTournamentLocked === true) {
+                        console.warn("Session sync blocked: Firebase root does not confirm this exact LIVE session.", {
                             target, rootEpoch, isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
                         });
                         return false;
                     }
-
-                    // Do not overwrite any team carrying a newer session epoch.
                     if (initialEpochs.some(epoch => epoch > targetNumber)) return false;
 
-                    // Repair a missing/inactive guard only after root metadata and the
-                    // team epoch have both independently confirmed this same LIVE match.
                     const guardResult = await new Promise((resolve, reject) => {
                         dbRef.child("sessionStartGuard").transaction(current => {
-                            const currentGuard = current && typeof current === "object" ? current : {};
-                            const currentEpoch = normalizeHistoryTimestamp(currentGuard.startedAt || currentGuard.sessionId);
-                            if (currentGuard.active === true && currentEpoch > targetNumber) return;
-                            if (currentEpoch > targetNumber) return;
-                            if (currentGuard.active === true && currentEpoch === targetNumber) return currentGuard;
+                            const existing = current && typeof current === "object" ? current : {};
+                            const existingEpoch = normalizeHistoryTimestamp(existing.startedAt || existing.sessionId);
+                            if (existingEpoch > targetNumber) return;
+                            if (existing.active === true && existingEpoch === targetNumber) return existing;
                             return {
-                                ...currentGuard,
+                                ...existing,
                                 active: true,
                                 startedAt: targetNumber,
                                 sessionId: target,
-                                token: currentGuard.token || `recovered-${target}`
+                                token: existing.token || `recovered-${target}`
                             };
                         }, (error, committed, snapshot) => {
                             if (error) reject(error);
                             else resolve({ committed: !!committed, value: snapshot ? snapshot.val() : null });
                         }, false);
                     });
-
                     const repairedGuard = guardResult.value;
                     const repairedEpoch = normalizeHistoryTimestamp(
                         repairedGuard && (repairedGuard.startedAt || repairedGuard.sessionId)
@@ -4372,15 +4371,16 @@
                     if ((!guardResult.committed &&
                         !(repairedGuard && repairedGuard.active === true && repairedEpoch === targetNumber)) ||
                         !repairedGuard || repairedGuard.active !== true || repairedEpoch !== targetNumber) {
-                        console.warn("Session guard recovery did not confirm target session.", { target, repairedGuard });
+                        console.warn("Session guard recovery failed.", { target, repairedGuard });
                         return false;
                     }
 
                     const migration = await runFirebaseTransaction(dbRef.child("teams"), current => {
                         if (!Array.isArray(current) || !current.length) return;
-                        const epochs = current.map(team => normalizeHistoryTimestamp(team && team.sessionId));
-                        if (epochs.some(epoch => epoch > targetNumber)) return;
-                        if (current.every((team, index) => team && epochs[index] === targetNumber)) return current;
+                        const currentEpochs = current.map(team => normalizeHistoryTimestamp(team && team.sessionId));
+                        // Never let a stale device overwrite a newer session epoch.
+                        if (currentEpochs.some(epoch => epoch > targetNumber)) return;
+                        if (currentEpochs.every(epoch => epoch === targetNumber)) return current;
                         return current.map(team => team ? { ...team, sessionId: target } : team);
                     });
                     if (!migration.committed || !Array.isArray(migration.value)) return false;
@@ -4388,8 +4388,9 @@
                         team && normalizeHistoryTimestamp(team.sessionId) === targetNumber
                     );
                     if (!allMatched) return false;
-
                     remoteTeamsSessionEpoch = target;
+                    // Refresh the merge base with the exact Firebase-confirmed records;
+                    // do not replace the live UI array or any locally rendered state.
                     teamSyncBase = wesmaDeepClone(migration.value);
                     return true;
                 } catch (error) {
@@ -4607,13 +4608,15 @@
                 .sort((a, b) => b.played - a.played || a.originalIndex - b.originalIndex)
                 .forEach(({ team: t, played }) => {
                 let colorClass = `team-name-${((((Number(t.id) || 1) - 1) % 5) + 1)}`;
+                const dynamicBadgeTitle = getDynamicBadgeTitle(t) || "";
+                const sessionCounts = getSessionAwareResultCounts(t);
                 html += `
                     <div class="bg-[#fcfbf9] p-2.5 rounded-xl border border-[#e6decb] flex justify-between items-center text-xs text-slate-800">
-                        <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${dynamicBadgeTitle}</span>` : ""}</span>
+                        <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${escapeHtml(dynamicBadgeTitle)}</span>` : ""}</span>
                         <div class="flex items-center gap-2 shrink-0">
                             <span class="text-[#5c4033] font-extrabold bg-white px-2 py-0.5 rounded border border-[#e6decb]">${played} Plays</span>
-                            <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${getCurrentSessionWinCount(t)} <i class="fa-solid fa-bolt text-[9px]"></i></span>
-                            <span class="text-[10px] text-rose-600 font-semibold flex items-center gap-1">${getCurrentSessionLossCount(t)} <i class="fa-solid fa-shield text-[9px]"></i></span>
+                            <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${sessionCounts.wins} <i class="fa-solid fa-bolt text-[9px]"></i></span>
+                            <span class="text-[10px] text-rose-600 font-semibold flex items-center gap-1">${sessionCounts.losses} <i class="fa-solid fa-shield text-[9px]"></i></span>
                         </div>
                     </div>
                 `;
