@@ -4302,68 +4302,85 @@
         async function ensureFirebaseTeamsSessionEpoch(targetEpoch) {
             const targetNumber = normalizeHistoryTimestamp(targetEpoch);
             const target = targetNumber > 0 ? String(targetNumber) : String(targetEpoch || "").trim();
-            if (!dbRef || !target) return false;
+            if (!dbRef || !target || !targetNumber) return false;
             if (remoteTeamsSessionEpoch === target) return true;
             if (sessionEpochSyncPromise && sessionEpochSyncTarget === target) return sessionEpochSyncPromise;
 
             sessionEpochSyncTarget = target;
             sessionEpochSyncPromise = (async () => {
                 try {
-                    // Confirm this is still the active shared session. Some earlier
-                    // app versions wrote the root LIVE metadata but left the guard
-                    // inactive; repair that guard only when the root timestamp matches
-                    // this exact session. Never revive an older session from a stale tab.
-                    let guardSnapshot = await dbRef.child("sessionStartGuard").once("value");
-                    let guard = guardSnapshot.val();
-                    let guardEpoch = normalizeHistoryTimestamp(
-                        guard && (guard.startedAt || guard.sessionId)
+                    // First check the authoritative teams node. If it is already tagged
+                    // with this session, a stale local cache/guard must not block scoring.
+                    const initialTeamsSnapshot = await dbRef.child("teams").once("value");
+                    const initialTeams = initialTeamsSnapshot.val();
+                    if (!Array.isArray(initialTeams) || !initialTeams.length) return false;
+
+                    const initialEpochs = initialTeams.map(team =>
+                        normalizeHistoryTimestamp(team && team.sessionId)
                     );
+                    if (initialTeams.every((team, index) => team && initialEpochs[index] === targetNumber)) {
+                        remoteTeamsSessionEpoch = target;
+                        teamSyncBase = wesmaDeepClone(initialTeams);
+                        return true;
+                    }
 
-                    if (!guard || guard.active !== true || !guardEpoch || String(guardEpoch) !== target) {
-                        const rootSnapshot = await dbRef.once("value");
-                        const root = rootSnapshot.val() || {};
-                        const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                        const rootIsLive = rootEpoch === targetNumber &&
-                            root.isMatchEnded !== true && root.isTournamentLocked !== true;
-
-                        if (!rootIsLive) {
-                            console.warn("Session epoch migration skipped: root metadata does not confirm this live session.", { target, guard, rootEpoch });
-                            return false;
-                        }
-
-                        const repaired = await new Promise((resolve, reject) => {
-                            dbRef.child("sessionStartGuard").transaction(current => {
-                                const currentEpoch = normalizeHistoryTimestamp(current && (current.startedAt || current.sessionId));
-                                if (current && current.active === true && currentEpoch > 0 && currentEpoch !== targetNumber) return;
-                                if (currentEpoch > targetNumber) return;
-                                return {
-                                    ...(current && typeof current === "object" ? current : {}),
-                                    active: true,
-                                    startedAt: targetNumber,
-                                    sessionId: target,
-                                    token: current && current.token ? current.token : `recovered-${target}`
-                                };
-                            }, (error, committed, snapshot) => {
-                                if (error) reject(error);
-                                else resolve({ committed: !!committed, value: snapshot ? snapshot.val() : null });
-                            }, false);
+                    // A migration is safe only if root metadata still identifies this
+                    // exact timestamp as the current LIVE session. This prevents an old
+                    // phone/tab from reviving a finished or superseded match.
+                    const rootSnapshot = await dbRef.once("value");
+                    const root = rootSnapshot.val() || {};
+                    const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
+                    const rootConfirmsLive = rootEpoch === targetNumber &&
+                        root.isMatchEnded !== true &&
+                        root.isTournamentLocked !== true;
+                    if (!rootConfirmsLive) {
+                        console.warn("Session epoch sync blocked: Firebase root does not confirm this exact LIVE session.", {
+                            target, rootEpoch, isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
                         });
+                        return false;
+                    }
 
-                        guard = repaired.value;
-                        guardEpoch = normalizeHistoryTimestamp(guard && (guard.startedAt || guard.sessionId));
-                        if ((!repaired.committed && !(guard && guard.active === true && guardEpoch === targetNumber)) ||
-                            !guard || guard.active !== true || guardEpoch !== targetNumber) {
-                            console.warn("Session start guard recovery failed.", { target, guard });
-                            return false;
-                        }
+                    // Do not overwrite any team carrying a newer session epoch.
+                    if (initialEpochs.some(epoch => epoch > targetNumber)) return false;
+
+                    // Repair a missing/inactive guard only after root metadata and the
+                    // team epoch have both independently confirmed this same LIVE match.
+                    const guardResult = await new Promise((resolve, reject) => {
+                        dbRef.child("sessionStartGuard").transaction(current => {
+                            const currentGuard = current && typeof current === "object" ? current : {};
+                            const currentEpoch = normalizeHistoryTimestamp(currentGuard.startedAt || currentGuard.sessionId);
+                            if (currentGuard.active === true && currentEpoch > targetNumber) return;
+                            if (currentEpoch > targetNumber) return;
+                            if (currentGuard.active === true && currentEpoch === targetNumber) return currentGuard;
+                            return {
+                                ...currentGuard,
+                                active: true,
+                                startedAt: targetNumber,
+                                sessionId: target,
+                                token: currentGuard.token || `recovered-${target}`
+                            };
+                        }, (error, committed, snapshot) => {
+                            if (error) reject(error);
+                            else resolve({ committed: !!committed, value: snapshot ? snapshot.val() : null });
+                        }, false);
+                    });
+
+                    const repairedGuard = guardResult.value;
+                    const repairedEpoch = normalizeHistoryTimestamp(
+                        repairedGuard && (repairedGuard.startedAt || repairedGuard.sessionId)
+                    );
+                    if ((!guardResult.committed &&
+                        !(repairedGuard && repairedGuard.active === true && repairedEpoch === targetNumber)) ||
+                        !repairedGuard || repairedGuard.active !== true || repairedEpoch !== targetNumber) {
+                        console.warn("Session guard recovery did not confirm target session.", { target, repairedGuard });
+                        return false;
                     }
 
                     const migration = await runFirebaseTransaction(dbRef.child("teams"), current => {
                         if (!Array.isArray(current) || !current.length) return;
-                        const currentEpochs = current.map(team => normalizeHistoryTimestamp(team && team.sessionId));
-                        // Never let a stale device overwrite a newer session epoch.
-                        if (currentEpochs.some(epoch => epoch > targetNumber)) return;
-                        if (currentEpochs.every(epoch => epoch === targetNumber)) return current;
+                        const epochs = current.map(team => normalizeHistoryTimestamp(team && team.sessionId));
+                        if (epochs.some(epoch => epoch > targetNumber)) return;
+                        if (current.every((team, index) => team && epochs[index] === targetNumber)) return current;
                         return current.map(team => team ? { ...team, sessionId: target } : team);
                     });
                     if (!migration.committed || !Array.isArray(migration.value)) return false;
@@ -4371,9 +4388,8 @@
                         team && normalizeHistoryTimestamp(team.sessionId) === targetNumber
                     );
                     if (!allMatched) return false;
+
                     remoteTeamsSessionEpoch = target;
-                    // Refresh the merge base with the exact Firebase-confirmed records;
-                    // do not replace the live UI array or any locally rendered state.
                     teamSyncBase = wesmaDeepClone(migration.value);
                     return true;
                 } catch (error) {
@@ -4591,10 +4607,9 @@
                 .sort((a, b) => b.played - a.played || a.originalIndex - b.originalIndex)
                 .forEach(({ team: t, played }) => {
                 let colorClass = `team-name-${((((Number(t.id) || 1) - 1) % 5) + 1)}`;
-                const dynamicBadgeTitle = getDynamicBadgeTitle(t) || "";
                 html += `
                     <div class="bg-[#fcfbf9] p-2.5 rounded-xl border border-[#e6decb] flex justify-between items-center text-xs text-slate-800">
-                        <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${escapeHtml(dynamicBadgeTitle)}</span>` : ""}</span>
+                        <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${dynamicBadgeTitle}</span>` : ""}</span>
                         <div class="flex items-center gap-2 shrink-0">
                             <span class="text-[#5c4033] font-extrabold bg-white px-2 py-0.5 rounded border border-[#e6decb]">${played} Plays</span>
                             <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${getCurrentSessionWinCount(t)} <i class="fa-solid fa-bolt text-[9px]"></i></span>
