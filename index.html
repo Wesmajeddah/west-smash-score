@@ -4317,11 +4317,52 @@
                 try {
                     // Confirm that this device is migrating to the CURRENT shared
                     // guard, not reviving an older session from a stale browser tab.
-                    const guardSnapshot = await dbRef.child("sessionStartGuard").once("value");
-                    const guard = guardSnapshot.val();
-                    const guardEpoch = normalizeHistoryTimestamp(
+                    let guardSnapshot = await dbRef.child("sessionStartGuard").once("value");
+                    let guard = guardSnapshot.val();
+                    let guardEpoch = normalizeHistoryTimestamp(
                         guard && (guard.startedAt || guard.sessionId)
                     );
+
+                    // Repair a split-brain state left by older refresh/reset flows:
+                    // root metadata says the LIVE match is running, but the guard was
+                    // left inactive. Only reactivate when the authoritative root still
+                    // has this exact start timestamp and is neither ended nor locked.
+                    if ((!guard || guard.active !== true) && guardEpoch !== targetNumber) {
+                        const rootSnapshot = await dbRef.once("value");
+                        const root = rootSnapshot.val() || {};
+                        const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
+                        const rootConfirmsLive = rootEpoch === targetNumber
+                            && root.isMatchEnded !== true
+                            && root.isTournamentLocked !== true;
+                        if (rootConfirmsLive) {
+                            const repairedGuard = await runFirebaseTransaction(
+                                dbRef.child("sessionStartGuard"),
+                                current => {
+                                    const currentGuard = current && typeof current === "object" ? current : {};
+                                    const currentEpoch = normalizeHistoryTimestamp(
+                                        currentGuard.startedAt || currentGuard.sessionId
+                                    );
+                                    if (currentGuard.active === true) return currentGuard;
+                                    if (currentEpoch > targetNumber) return;
+                                    return {
+                                        ...currentGuard,
+                                        active: true,
+                                        startedAt: targetNumber,
+                                        sessionId: target,
+                                        token: currentGuard.token || `recovered-${target}`
+                                    };
+                                }
+                            );
+                            if (repairedGuard.committed) {
+                                guardSnapshot = await dbRef.child("sessionStartGuard").once("value");
+                                guard = guardSnapshot.val();
+                                guardEpoch = normalizeHistoryTimestamp(
+                                    guard && (guard.startedAt || guard.sessionId)
+                                );
+                            }
+                        }
+                    }
+
                     if (!guard || guard.active !== true || !guardEpoch || String(guardEpoch) !== target) {
                         console.warn("Session epoch migration skipped: active Firebase guard does not match.", { target, guard });
                         return false;
