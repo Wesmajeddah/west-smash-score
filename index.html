@@ -4309,10 +4309,10 @@
             sessionEpochSyncTarget = target;
             sessionEpochSyncPromise = (async () => {
                 try {
-                    // Verify the exact session against authoritative root metadata.
-                    // Older reset/refresh flows could leave sessionStartGuard inactive
-                    // while the root still identifies this same match as LIVE. Repair
-                    // only that exact split state; never revive an ended or newer session.
+                    // Confirm this is still the active shared session. Some earlier
+                    // app versions wrote the root LIVE metadata but left the guard
+                    // inactive; repair that guard only when the root timestamp matches
+                    // this exact session. Never revive an older session from a stale tab.
                     let guardSnapshot = await dbRef.child("sessionStartGuard").once("value");
                     let guard = guardSnapshot.val();
                     let guardEpoch = normalizeHistoryTimestamp(
@@ -4323,38 +4323,39 @@
                         const rootSnapshot = await dbRef.once("value");
                         const root = rootSnapshot.val() || {};
                         const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                        const rootConfirmsLive = rootEpoch === targetNumber
-                            && root.isMatchEnded !== true
-                            && root.isTournamentLocked !== true;
+                        const rootIsLive = rootEpoch === targetNumber &&
+                            root.isMatchEnded !== true && root.isTournamentLocked !== true;
 
-                        if (!rootConfirmsLive) {
-                            console.warn("Session epoch migration skipped: root does not confirm this exact LIVE session.", { target, guard, rootEpoch });
+                        if (!rootIsLive) {
+                            console.warn("Session epoch migration skipped: root metadata does not confirm this live session.", { target, guard, rootEpoch });
                             return false;
                         }
 
-                        const repaired = await runFirebaseTransaction(dbRef.child("sessionStartGuard"), current => {
-                            const currentGuard = current && typeof current === "object" ? current : {};
-                            const currentEpoch = normalizeHistoryTimestamp(currentGuard.startedAt || currentGuard.sessionId);
-                            if (currentGuard.active === true && currentEpoch === targetNumber) return currentGuard;
-                            if (currentEpoch > targetNumber) return;
-                            return {
-                                ...currentGuard,
-                                active: true,
-                                startedAt: targetNumber,
-                                sessionId: target,
-                                token: currentGuard.token || `recovered-${target}`
-                            };
+                        const repaired = await new Promise((resolve, reject) => {
+                            dbRef.child("sessionStartGuard").transaction(current => {
+                                const currentEpoch = normalizeHistoryTimestamp(current && (current.startedAt || current.sessionId));
+                                if (current && current.active === true && currentEpoch > 0 && currentEpoch !== targetNumber) return;
+                                if (currentEpoch > targetNumber) return;
+                                return {
+                                    ...(current && typeof current === "object" ? current : {}),
+                                    active: true,
+                                    startedAt: targetNumber,
+                                    sessionId: target,
+                                    token: current && current.token ? current.token : `recovered-${target}`
+                                };
+                            }, (error, committed, snapshot) => {
+                                if (error) reject(error);
+                                else resolve({ committed: !!committed, value: snapshot ? snapshot.val() : null });
+                            }, false);
                         });
 
-                        if (!repaired.committed) return false;
-                        guardSnapshot = await dbRef.child("sessionStartGuard").once("value");
-                        guard = guardSnapshot.val();
+                        guard = repaired.value;
                         guardEpoch = normalizeHistoryTimestamp(guard && (guard.startedAt || guard.sessionId));
-                    }
-
-                    if (!guard || guard.active !== true || guardEpoch !== targetNumber) {
-                        console.warn("Session epoch migration skipped: guard recovery did not confirm the target.", { target, guard });
-                        return false;
+                        if ((!repaired.committed && !(guard && guard.active === true && guardEpoch === targetNumber)) ||
+                            !guard || guard.active !== true || guardEpoch !== targetNumber) {
+                            console.warn("Session start guard recovery failed.", { target, guard });
+                            return false;
+                        }
                     }
 
                     const migration = await runFirebaseTransaction(dbRef.child("teams"), current => {
@@ -4590,9 +4591,10 @@
                 .sort((a, b) => b.played - a.played || a.originalIndex - b.originalIndex)
                 .forEach(({ team: t, played }) => {
                 let colorClass = `team-name-${((((Number(t.id) || 1) - 1) % 5) + 1)}`;
+                const dynamicBadgeTitle = getDynamicBadgeTitle(t) || "";
                 html += `
                     <div class="bg-[#fcfbf9] p-2.5 rounded-xl border border-[#e6decb] flex justify-between items-center text-xs text-slate-800">
-                        <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${dynamicBadgeTitle}</span>` : ""}</span>
+                        <span class="font-bold ${colorClass} name-wrapper pr-1">${escapeHtml(t.name)}${dynamicBadgeTitle ? ` <span class="dangerous-badge">${escapeHtml(dynamicBadgeTitle)}</span>` : ""}</span>
                         <div class="flex items-center gap-2 shrink-0">
                             <span class="text-[#5c4033] font-extrabold bg-white px-2 py-0.5 rounded border border-[#e6decb]">${played} Plays</span>
                             <span class="text-[10px] text-emerald-700 font-semibold flex items-center gap-1">${getCurrentSessionWinCount(t)} <i class="fa-solid fa-bolt text-[9px]"></i></span>
