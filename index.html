@@ -1158,6 +1158,28 @@
             font-size:7px !important;
             line-height:1.1 !important;
         }
+
+
+        /* User-requested End Match refinement: remove the large rally animation
+           and use a compact victory message inside the same existing banner area. */
+        #finish-match-modal-content .dance-stage-container {
+            display: none !important;
+        }
+        #finish-match-modal-content .wesma-champions-box {
+            padding: 10px 12px !important;
+        }
+        #finish-match-modal-content .wesma-champions-box::after {
+            content: "CHAMPIONS ARE NOT BORN — THEY ARE FORGED THROUGH EVERY RALLY." !important;
+            left: 8px !important;
+            right: 8px !important;
+            bottom: 7px !important;
+            font-size: 7px !important;
+            line-height: 1.35 !important;
+            letter-spacing: 1px !important;
+            color: rgba(255,231,151,.9) !important;
+            animation: none !important;
+        }
+
 </style>
 </head>
 <body id="master-body-container" class="min-h-screen flex flex-col justify-between items-center p-2 select-none bg-[#fcfbf9] text-[#2c221e]">
@@ -2814,7 +2836,16 @@
                             // An inactive reset guard must never resurrect an old session.
                             if (startGuardActive && activeEpochNumber > 0) {
                                 tournamentStartTimestamp = activeEpochNumber;
-                            } else if (data.isTournamentLocked === true || data.isMatchEnded === true) {
+                            } else if (data.isMatchEnded === true) {
+                                // End Match releases the live-start guard, but score corrections
+                                // still belong to this archived session. Keep its original epoch.
+                                const endedEpoch = normalizeHistoryTimestamp(
+                                    (data.lastEndedChampionSnapshot && data.lastEndedChampionSnapshot.sessionId) ||
+                                    data.tournamentStartTimestamp ||
+                                    (data.lastEndedChampionSnapshot && data.lastEndedChampionSnapshot.startTimestamp)
+                                );
+                                tournamentStartTimestamp = endedEpoch > 0 ? endedEpoch : (data.tournamentStartTimestamp || null);
+                            } else if (data.isTournamentLocked === true) {
                                 tournamentStartTimestamp = null;
                             }
                         } else if (dbRef) {
@@ -7112,17 +7143,29 @@
                     stream=new MediaStream([...video.getVideoTracks(),...dest.stream.getAudioTracks()]);
                     const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
                     wesmaFilmChunks=[];
-                    wesmaFilmRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
-                    wesmaFilmRecorder.ondataavailable=e=>{if(e.data&&e.data.size)wesmaFilmChunks.push(e.data);};
-                    wesmaFilmRecorder.onstop=()=>{
-                        if(!wesmaFilmChunks.length)return;
-                        const blob=new Blob(wesmaFilmChunks,{type:wesmaFilmRecorder.mimeType||'video/webm'});
-                        const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='WESMA-Champions-Cinematic-Film.webm';document.body.appendChild(a);a.click();a.remove();
-                        setTimeout(()=>URL.revokeObjectURL(url),30000);
-                        if(status)status.textContent='Champion-only film created with the shared music portion.';
-                        stream.getTracks().forEach(track=>track.stop());
+                    const filmRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+                    wesmaFilmRecorder=filmRecorder;
+                    wesmaFilmChunks=[];
+                    filmRecorder.ondataavailable=e=>{if(e.data&&e.data.size)wesmaFilmChunks.push(e.data);};
+                    filmRecorder.onerror=e=>{if(status)status.textContent='Video export failed: '+(e.error&&e.error.message||'recording error');stream.getTracks().forEach(track=>track.stop());};
+                    filmRecorder.onstop=()=>{
+                        try {
+                            if(!wesmaFilmChunks.length){if(status)status.textContent='No video data was produced. Please try Download Film again.';return;}
+                            const blob=new Blob(wesmaFilmChunks,{type:filmRecorder.mimeType||'video/webm'});
+                            if(!blob.size){if(status)status.textContent='The exported film is empty. Please try again.';return;}
+                            const url=URL.createObjectURL(blob);
+                            const a=document.createElement('a');
+                            a.href=url;
+                            a.download='WESMA-Cinematic-Film-'+new Date().toISOString().replace(/[:.]/g,'-')+'.webm';
+                            document.body.appendChild(a);a.click();a.remove();
+                            setTimeout(()=>URL.revokeObjectURL(url),60000);
+                            if(status)status.textContent='Current Champions film exported successfully.';
+                        } finally {
+                            stream.getTracks().forEach(track=>track.stop());
+                            if(wesmaFilmRecorder===filmRecorder)wesmaFilmRecorder=null;
+                        }
                     };
-                    wesmaFilmRecorder.start(250);
+                    filmRecorder.start(250);
                 }else gain.connect(wesmaFilmAudioContext.destination);
                 wesmaFilmSource=source;
                 source.start(0,clip.start,clip.duration);
@@ -7315,7 +7358,7 @@
             }
             const sessionNumber = normalizeHistoryTimestamp(tournamentStartTimestamp);
             const requestedSessionId = String(sessionNumber || tournamentStartTimestamp || "");
-            if (!sessionNumber || isTournamentLocked) {
+            if (!sessionNumber || (isTournamentLocked && !isMatchEnded)) {
                 showToast("⚠️ സജീവമായ സെഷൻ ലഭ്യമല്ല. സ്കോർ മാറ്റിയിട്ടില്ല.");
                 return;
             }
@@ -7479,7 +7522,7 @@
         function handleScoreChange(id, delta) {
             if (historyPreviewLiveState) { showToast("History Special View വായനയ്ക്കു മാത്രമാണ്. RETURN TO LIVE അമർത്തുക."); return; }
             if (pendingWinActionInProgress || pendingWinCommitInProgress) return;
-            if (isTournamentLocked || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
+            if ((isTournamentLocked && !isMatchEnded) || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
                 showToast("സ്കോർ രേഖപ്പെടുത്താൻ ആദ്യം START അമർത്തുക."); return;
             }
             if (isMatchEnded) showToast("Post-End-Match correction: the selected result will be saved to the same session.");
@@ -7645,7 +7688,7 @@
                 return;
             }
 
-            if (isTournamentLocked || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
+            if ((isTournamentLocked && !isMatchEnded) || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
                 showToast("മാച്ച് സെഷൻ ലഭ്യമല്ല. ആദ്യം START ചെയ്യുക.");
                 finishPendingWin();
                 return;
