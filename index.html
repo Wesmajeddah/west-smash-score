@@ -2677,6 +2677,30 @@
         window.addEventListener("pageshow", refreshVisibleDateLabels);
         window.addEventListener("focus", refreshVisibleDateLabels);
 
+        function normalizeFirebaseTeamList(rawTeams) {
+            if (Array.isArray(rawTeams)) return rawTeams.filter(team => team && typeof team === "object");
+            if (rawTeams && typeof rawTeams === "object") {
+                return Object.keys(rawTeams)
+                    .filter(key => /^(0|[1-9]\d*)$/.test(key))
+                    .sort((a, b) => Number(a) - Number(b))
+                    .map(key => rawTeams[key])
+                    .filter(team => team && typeof team === "object");
+            }
+            return [];
+        }
+
+        function hasRecoverableFirebaseData(data) {
+            if (!data || typeof data !== "object") return false;
+            const teamList = normalizeFirebaseTeamList(data.teams);
+            if (teamList.length) return true;
+            const savedHistory = Array.isArray(data.tournamentHistory)
+                ? data.tournamentHistory
+                : (data.tournamentHistory && typeof data.tournamentHistory === "object" ? Object.values(data.tournamentHistory) : []);
+            if (savedHistory.length) return true;
+            if (data.lastEndedChampionSnapshot && normalizeFirebaseTeamList(data.lastEndedChampionSnapshot.teams).length) return true;
+            return Object.keys(data).some(key => /^(teamNameOverrides|historyDeletedKeys|sessionStartGuard|isMatchEnded|isTournamentLocked)$/.test(key) && data[key] != null);
+        }
+
         function initData() {
             refreshVisibleDateLabels();
 
@@ -2709,10 +2733,13 @@
                         window.historyPreviewPendingRemoteData = data || null;
                         return;
                     }
-                    if (data && data.teams && Array.isArray(data.teams) && data.teams.length > 0) {
+                    const normalizedRemoteTeams = normalizeFirebaseTeamList(data && data.teams);
+                    if (data && normalizedRemoteTeams.length > 0) {
+                        // Firebase may return a numerically indexed object instead of an array
+                        // when its stored list is sparse. Normalize before interpreting it as empty.
                         // Remote Firebase snapshots are authoritative state, never local actions.
                         // Re-merging and saving a listener event caused additive score drift.
-                        const incomingTeams = wesmaDeepClone(data.teams);
+                        const incomingTeams = wesmaDeepClone(normalizedRemoteTeams);
                         // Normalize the local view to the active guard's epoch. Keep any
                         // unsaved local edits by three-way merging them over the incoming
                         // Firebase snapshot before advancing the sync base.
@@ -2749,7 +2776,7 @@
 
                         const incomingNameOverrides = data.teamNameOverrides && typeof data.teamNameOverrides === 'object'
                             ? wesmaDeepClone(data.teamNameOverrides)
-                            : Object.fromEntries(data.teams.map(team => [String(team.id), team.name]));
+                            : Object.fromEntries(normalizedRemoteTeams.map(team => [String(team.id), team.name]));
                         teamNameOverrides = teamNameSyncBase
                             ? mergeChangedObjectSnapshot(incomingNameOverrides, teamNameSyncBase, teamNameOverrides)
                             : incomingNameOverrides;
@@ -2774,7 +2801,12 @@
                         undoHistoryStack = Array.isArray(data.undoHistoryStack) ? data.undoHistoryStack : (lastActionSnapshot ? [lastActionSnapshot] : []);
                         redoHistoryStack = Array.isArray(data.redoHistoryStack) ? data.redoHistoryStack : [];
                         sessionHistorySavedId = data.sessionHistorySavedId || null;
-                        lastEndedChampionSnapshot = data.lastEndedChampionSnapshot && Array.isArray(data.lastEndedChampionSnapshot.teams) ? data.lastEndedChampionSnapshot : lastEndedChampionSnapshot;
+                        if (data.lastEndedChampionSnapshot && normalizeFirebaseTeamList(data.lastEndedChampionSnapshot.teams).length) {
+                            lastEndedChampionSnapshot = {
+                                ...data.lastEndedChampionSnapshot,
+                                teams: normalizeFirebaseTeamList(data.lastEndedChampionSnapshot.teams)
+                            };
+                        }
                         scheduledMatchStartAt = Number(data.scheduledMatchStartAt) || null;
                         if (data.sessionStartGuard && typeof data.sessionStartGuard === "object") {
                             startGuardActive = data.sessionStartGuard.active === true;
@@ -2802,10 +2834,9 @@
                         saveLocalBackup();
                         refreshScheduledStartUI();
                         checkScheduledMatchStart();
-                    } else if (!data || !Array.isArray(data.teams) || data.teams.length === 0) {
-                        // First-device bootstrap: if the shared database has no team list yet,
-                        // seed it once from the existing local team set. A Firebase transaction
-                        // prevents two phones opening together from overwriting each other's seed.
+                    } else if (!hasRecoverableFirebaseData(data)) {
+                        // Bootstrap only a genuinely empty database. Never replace a saved
+                        // History/session root merely because the team list could not be parsed.
                         const localSeedTeams = wesmaDeepClone(teams);
                         dbRef.child("teams").transaction(current => {
                             if (Array.isArray(current) && current.length > 0) return;
@@ -2824,6 +2855,9 @@
                                 render();
                             }
                         }, false);
+                    } else {
+                        console.error("Firebase contains saved WESMA data but its team list could not be decoded; bootstrap was blocked to protect existing data.", data);
+                        showToast("⚠️ Firebase-ൽ പഴയ ഡാറ്റ കണ്ടെത്തി; ടീം ലിസ്റ്റ് വായിക്കാൻ കഴിഞ്ഞില്ല. ഡാറ്റ overwrite ചെയ്യാതെ സംരക്ഷിച്ചു.");
                     }
                     render();
                     updateHistorySummaryText();
@@ -3604,11 +3638,14 @@
             const deleted = new Set(Array.isArray(historyDeletedKeys) ? historyDeletedKeys : []);
             const kept = [];
             source.forEach(record => {
-                if (!record || !Array.isArray(record.teams)) return;
-                const key = historyStableKey(record);
+                if (!record) return;
+                const normalizedTeams = normalizeFirebaseTeamList(record.teams);
+                if (!normalizedTeams.length) return;
+                const normalizedRecord = Array.isArray(record.teams) ? record : { ...record, teams: normalizedTeams };
+                const key = historyStableKey(normalizedRecord);
                 if (deleted.has(key) || seen.has(key)) return;
                 seen.add(key);
-                kept.push(record);
+                kept.push(normalizedRecord);
             });
             return kept;
         }
@@ -6556,7 +6593,16 @@
             };
             saveHistorySpecialSnapshots(activeSessionId);
             modal.classList.remove("hidden");
-            initWesmaCinematicEmbed(activeSessionId);
+            const cinematicDetails = document.getElementById("wesma-cinematic-collapsible");
+            if (cinematicDetails) {
+                cinematicDetails.addEventListener("toggle", function onCinematicToggle() {
+                    if (cinematicDetails.open) {
+                        initWesmaCinematicEmbed(activeSessionId);
+                        cinematicDetails.removeEventListener("toggle", onCinematicToggle);
+                    }
+                });
+                if (cinematicDetails.open) initWesmaCinematicEmbed(activeSessionId);
+            }
             finishProcessing = false;
             updateMainTopLastDefeatedBar();
             updateMatchStatusBadge();
@@ -6615,7 +6661,7 @@
             if (frame) { sendData(); return; }
             try {
                 const sourceNode = document.getElementById("wesma-cinematic-source-b64");
-                const encoded = sourceNode ? sourceNode.textContent.trim() : "";
+                const encoded = sourceNode ? ((sourceNode.content && sourceNode.content.textContent) || sourceNode.textContent || "").trim() : "";
                 if (!encoded) throw new Error("Embedded cinematic source is missing");
                 const binary = atob(encoded);
                 const bytes = new Uint8Array(binary.length);
