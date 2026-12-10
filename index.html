@@ -2319,6 +2319,12 @@
             if (tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded) {
                 isLocalStartGateVisible = false;
             }
+            // launchApp is the explicit entry into the main interface. Do not leave
+            // the local startup curtain/touch lock covering the score cards.
+            const master = document.getElementById("master-body-container");
+            if (master && tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded) {
+                master.classList.remove("app-touch-locked");
+            }
             render();
             updateMatchStatusBadge();
             updateMainTopLastDefeatedBar();
@@ -2373,6 +2379,17 @@
                         isMatchEnded: false,
                         isTournamentLocked: false
                     });
+                    // The old resume path updated only root metadata and the guard.
+                    // Firebase /teams could remain tagged with a previous session,
+                    // which then caused every score transaction to show a sync popup.
+                    // Reconcile the team epoch against the exact resumed timestamp
+                    // before declaring this device ready for scoring.
+                    remoteTeamsSessionEpoch = "";
+                    const teamsReady = await ensureFirebaseTeamsSessionEpoch(safeStart);
+                    if (!teamsReady) {
+                        console.warn("Resumed session is visible, but Firebase team epoch is not yet aligned.", safeStart);
+                        showToast("⚠️ മാച്ച് തുറന്നു. സ്കോർ Sync പൂർത്തിയാകാൻ Firebase ടീം രേഖകൾ പരിശോധിക്കണം.");
+                    }
                 } catch (error) {
                     console.error("Existing match resume sync failed:", error);
                     showToast("⚠️ ഈ ഫോണിൽ മാച്ച് തുടർന്നു; Firebase sync സ്ഥിരീകരിക്കാനായില്ല.");
