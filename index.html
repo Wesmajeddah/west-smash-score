@@ -41,8 +41,12 @@
             backdrop-filter: blur(5px) grayscale(65%);
             pointer-events: auto;
         }
+        /* Keep the capture area hit-testable while locked.
+           The full-screen ::after overlay blocks normal controls; the
+           START button is raised above it (z-index:60) as the sole action.
+           pointer-events:none on this parent also disabled the START button. */
         .app-touch-locked #capture-area {
-            pointer-events: none !important;
+            pointer-events: auto !important;
         }
         .app-touch-locked #main-start-button {
             pointer-events: auto !important;
@@ -1210,7 +1214,7 @@
                     <span id="match-status-dot" class="live-dot-green"></span> <span id="match-status-text">LIVE</span>
                 </span>
                 <div class="relative inline-flex flex-col items-start gap-0.5">
-                    <button id="main-start-button" onclick="handleMainStartTap()" style="pointer-events: auto !important;" class="bg-gradient-to-r from-[#d4af37] to-[#a8793e] hover:from-[#c49b2e] hover:to-[#8c6239] text-[#2c221e] font-extrabold text-[8px] px-2 py-0.5 rounded shadow start-pop-btn uppercase tracking-wider flex items-center gap-1 cursor-pointer border border-[#8c6239]"><i class="fa-solid fa-play text-[7px]"></i> START</button>
+                    <button id="main-start-button" onclick="executeStartFreshMatch()" style="pointer-events: auto !important;" class="bg-gradient-to-r from-[#d4af37] to-[#a8793e] hover:from-[#c49b2e] hover:to-[#8c6239] text-[#2c221e] font-extrabold text-[8px] px-2 py-0.5 rounded shadow start-pop-btn uppercase tracking-wider flex items-center gap-1 cursor-pointer border border-[#8c6239]"><i class="fa-solid fa-play text-[7px]"></i> START</button>
                 </div>
             </div>
             <div id="header-date-badge-small" class="relative bg-[#f5f0eb] border border-[#d7ccc8] text-[#5c4033] font-bold text-[10px] rounded-md tracking-wider shadow-2xs">
@@ -2357,17 +2361,15 @@
         async function resumeExistingMatchSession(sessionTimestamp) {
             const safeStart = normalizeHistoryTimestamp(sessionTimestamp);
             if (!safeStart) return false;
-            // Resume the exact existing session. Never allocate a new timestamp here:
-            // changing the epoch would make existing WIN/LOSS logs appear to vanish.
+
+            // Unlock this phone immediately. Firebase reconciliation runs afterwards
+            // so a slow network cannot keep the player behind a loading/popup screen.
             tournamentStartTimestamp = safeStart;
             isMatchEnded = false;
             isTournamentLocked = false;
             isLocalStartGateVisible = false;
             startGuardActive = true;
             teams.forEach(team => { if (team) team.sessionId = String(safeStart); });
-
-            // Unlock this phone immediately; never wait for Firebase before showing
-            // the main scoring interface. Remote reconciliation continues below.
             updateMatchStatusBadge();
             updateMainTopLastDefeatedBar();
             render();
@@ -2389,32 +2391,18 @@
                         isMatchEnded: false,
                         isTournamentLocked: false
                     });
-                    // The old resume path updated only root metadata and the guard.
-                    // Firebase /teams could remain tagged with a previous session,
-                    // which then caused every score transaction to show a sync popup.
-                    // Reconcile the team epoch against the exact resumed timestamp
-                    // before declaring this device ready for scoring.
                     remoteTeamsSessionEpoch = "";
                     const teamsReady = await ensureFirebaseTeamsSessionEpoch(safeStart);
                     if (!teamsReady) {
                         console.warn("Resumed session is visible, but Firebase team epoch is not yet aligned.", safeStart);
-                        showToast("⚠️ മാച്ച് തുറന്നു. സ്കോർ Sync പൂർത്തിയാകാൻ Firebase ടീം രേഖകൾ പരിശോധിക്കണം.");
+                        showToast("⚠️ മെയിൻ സ്ക്രീൻ തുറന്നു. സ്കോർ Sync തയ്യാറാകുന്നു; ഒരു നിമിഷം കാത്തിരിക്കുക.");
                     }
                 } catch (error) {
                     console.error("Existing match resume sync failed:", error);
-                    showToast("⚠️ ഈ ഫോണിൽ മാച്ച് തുടർന്നു; Firebase sync സ്ഥിരീകരിക്കാനായില്ല.");
+                    showToast("⚠️ മെയിൻ സ്ക്രീൻ തുറന്നു; Firebase sync സ്ഥിരീകരിക്കാനായില്ല.");
                 }
             }
             return true;
-        }
-
-        function handleMainStartTap() {
-            try {
-                executeStartFreshMatch();
-            } catch (error) {
-                console.error("WESMA START tap failed:", error);
-                showToast("START തുറക്കാനായില്ല. പേജ് വീണ്ടും ലോഡ് ചെയ്ത് വീണ്ടും ശ്രമിക്കുക.");
-            }
         }
 
         function openStartMatchConfirmModal() {
@@ -7665,12 +7653,10 @@
                                 requestAnimationFrame(() => { fill.style.width = '100%'; });
                             }
                         }
-                        // One-second visual confirmation of the selected losing team.
-                        // Commit begins immediately when that one-second hold completes.
-                        setTimeout(() => {
-                            closeDefeatedTeamModal(true);
-                            confirmWinAndDefeatedTeam(winningTeamId, t.id);
-                        }, 1000);
+                        // A single tap confirms the opponent. Do not force a one-second
+                        // hold for every point; commit immediately after the selection.
+                        closeDefeatedTeamModal(true);
+                        confirmWinAndDefeatedTeam(winningTeamId, t.id);
                     };
                     container.appendChild(btn);
                 }
