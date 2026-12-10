@@ -2078,16 +2078,16 @@
         function openWesmaDeviceAdminPanel() {
             const panel = document.getElementById("wesma-device-status");
             if (panel) panel.style.display = "flex";
-            const currentUid = wesmaAuth && wesmaAuth.currentUser ? wesmaAuth.currentUser.uid : "Firebase sign-in pending";
-            if (!wesmaAccessRoot || !wesmaAuth || !wesmaAuth.currentUser) {
-                showWesmaDeviceStatus("Firebase authentication/database is not ready. Check connection and reload.", currentUid);
+            const user = wesmaAuth && wesmaAuth.currentUser;
+            if (!user) {
+                showWesmaDeviceStatus("ADMIN CHECK: Firebase sign-in is not ready. Check internet/Firebase Authentication, then reload.");
                 return;
             }
-            if (currentUid !== WESMA_ADMIN_UID) {
-                showWesmaDeviceStatus("ADMIN UID MISMATCH. This phone cannot approve requests until WESMA_ADMIN_UID in this HTML matches this master phone's Device ID. Current Device ID: " + currentUid + " | Configured Admin ID: " + WESMA_ADMIN_UID, currentUid);
+            if (user.uid !== WESMA_ADMIN_UID) {
+                showWesmaDeviceStatus("ADMIN UID MISMATCH. This phone is not authenticated as the configured master administrator. Current Device ID: " + user.uid + " | Configured Admin ID: " + WESMA_ADMIN_UID + ". No approval permission was granted.", user.uid);
                 return;
             }
-            showWesmaDeviceStatus("Administrator access verified. Loading live device requests…", currentUid);
+            showWesmaDeviceStatus("ADMIN VERIFIED. Loading incoming device requests…", user.uid);
             attachWesmaAdminRequests();
         }
         window.openWesmaDeviceAdminPanel = openWesmaDeviceAdminPanel;
@@ -2112,12 +2112,17 @@
                     location.reload();
                     return true;
                 }
-                await wesmaAccessRoot.child("requests").child(user.uid).set({
+                const requestRef = wesmaAccessRoot.child("requests").child(user.uid);
+                await requestRef.set({
                     status: "pending",
                     label: (navigator.userAgent || "Web device").slice(0, 180),
                     requestedAt: firebase.database.ServerValue.TIMESTAMP
                 });
-                if (status) status.textContent = "Access request sent. Ask the administrator to open DEVICE ADMIN and approve this device.";
+                const verifyRequest = await requestRef.once("value");
+                if (!verifyRequest.exists() || !verifyRequest.val() || verifyRequest.val().status !== "pending") {
+                    throw new Error("Firebase did not confirm the pending request at wesma_access/requests/" + user.uid);
+                }
+                if (status) status.textContent = "REQUEST SENT AND VERIFIED in Firebase. Ask the master phone to open DEVICE ADMIN.";
                 const msg = document.getElementById("wesma-device-message");
                 if (msg) msg.textContent = "Access request sent. Waiting for administrator approval.";
                 return true;
@@ -2132,19 +2137,26 @@
         window.requestWesmaDeviceAccess = requestWesmaDeviceAccess;
 
         function attachWesmaAdminRequests() {
-            if (!wesmaAccessRoot || !wesmaAuth || !wesmaAuth.currentUser || wesmaAuth.currentUser.uid !== WESMA_ADMIN_UID) return;
+            if (!wesmaAccessRoot || !wesmaAuth || !wesmaAuth.currentUser) {
+                showWesmaDeviceStatus("ADMIN ERROR: Firebase database/auth is not initialized. Check connection and Firebase SDK.");
+                return;
+            }
+            if (wesmaAuth.currentUser.uid !== WESMA_ADMIN_UID) {
+                showWesmaDeviceStatus("ADMIN UID MISMATCH. Current Device ID: " + wesmaAuth.currentUser.uid + " | Configured Admin ID: " + WESMA_ADMIN_UID + ".", wesmaAuth.currentUser.uid);
+                return;
+            }
             const box = document.getElementById("wesma-admin-requests");
-            if (!box) return;
+            if (!box) {
+                showWesmaDeviceStatus("ADMIN PANEL ERROR: Request list container is missing from this HTML.", wesmaAuth.currentUser.uid);
+                return;
+            }
             if (wesmaApprovalListenerAttached) return;
             wesmaApprovalListenerAttached = true;
-            const requestsRef = wesmaAccessRoot.child("requests");
-            requestsRef.on("value", snap => {
+            wesmaAccessRoot.child("requests").on("value", snap => {
                 const currentBox = document.getElementById("wesma-admin-requests");
                 if (!currentBox || !wesmaAuth.currentUser || wesmaAuth.currentUser.uid !== WESMA_ADMIN_UID) return;
                 const requests = snap.val() || {};
                 const rows = Object.entries(requests).filter(([uid, data]) => data && typeof data === "object" && data.status !== "approved" && data.status !== "rejected");
-                const deviceMessage = document.getElementById("wesma-device-message");
-                if (deviceMessage) deviceMessage.textContent = "Administrator connected. Live requests: " + rows.length + ". Master Device ID: " + wesmaAuth.currentUser.uid;
                 currentBox.innerHTML = '<div class="border-t pt-3"><div class="font-bold text-sm mb-2">DEVICE APPROVAL REQUESTS (' + rows.length + ')</div>' +
                   (rows.length ? rows.map(([uid, data]) => '<div class="mb-2 rounded-lg border p-3"><div class="break-all text-xs font-mono">' + escapeWesmaHtml(uid) + '</div><div class="mt-1 text-xs text-slate-500">' + escapeWesmaHtml(data.label || "New device") + '</div><div class="mt-1 text-[10px] text-slate-500">Status: ' + escapeWesmaHtml(data.status || "pending") + '</div><div class="mt-2 flex gap-2"><button data-wesma-approve="' + escapeWesmaHtml(uid) + '" class="rounded bg-green-700 px-3 py-2 text-xs font-bold text-white">APPROVE</button><button data-wesma-reject="' + escapeWesmaHtml(uid) + '" class="rounded bg-red-700 px-3 py-2 text-xs font-bold text-white">REJECT</button></div></div>').join("") : '<div class="text-xs text-slate-500">No pending requests. Ask the other phone to press REQUEST ACCESS.</div>') +
                   '<div class="mt-3 border-t pt-3"><div class="font-bold text-sm mb-2">APPROVED DEVICES</div><div id="wesma-approved-list" class="text-xs text-slate-600">Loading…</div></div></div>';
@@ -2181,9 +2193,7 @@
             }, error => {
                 console.error("WESMA admin request listener failed:", error);
                 const currentBox = document.getElementById("wesma-admin-requests");
-                if (currentBox) currentBox.innerHTML = '<div class="rounded border border-rose-300 bg-rose-50 p-3 text-xs text-rose-700">Cannot read device requests: ' + escapeWesmaHtml(error.code || error.message || error) + '. Firebase Rules must allow this authenticated admin UID to read /wesma_access/requests.</div>';
-                const deviceMessage = document.getElementById("wesma-device-message");
-                if (deviceMessage) deviceMessage.textContent = "Request listener failed: " + (error.code || error.message || error);
+                if (currentBox) currentBox.innerHTML = '<div class="rounded border border-rose-300 bg-rose-50 p-3 text-xs text-rose-700">Cannot read device requests: ' + escapeWesmaHtml(error.code || error.message || error) + '. Update Firebase Rules, then reload this page.</div>';
                 wesmaApprovalListenerAttached = false;
             });
         }
@@ -8127,20 +8137,19 @@
                     if (!source.length) return;
                     const targetSnapshot = source[source.length - 1];
                     if (!targetSnapshot || !Array.isArray(targetSnapshot.teams)) return;
+                    // Use the shared action sequence as the primary concurrency guard.
+                    // Firebase may normalize optional fields, so a byte-for-byte snapshot
+                    // signature can reject a valid Redo even when no later score action exists.
+                    // A newer action on any phone still blocks Undo/Redo to avoid overwriting it.
                     const snapshotActionSeq = Number(targetSnapshot.actionSeq) || 0;
-                    const rootActionSeq = Number(root.globalClickSequence) || 0;
-                    const sequenceMatches = snapshotActionSeq > 0 && snapshotActionSeq === rootActionSeq;
-                    if (targetSnapshot.expectedAfterTeamsSignature) {
-                        if (wesmaStableSignature(root.teams || []) !== targetSnapshot.expectedAfterTeamsSignature) return;
-                    } else if (!sequenceMatches) {
-                        // Older saved snapshots may not contain fingerprints. Only allow
-                        // those when their action sequence still exactly matches Firebase.
-                        return;
-                    }
-                    if (Object.prototype.hasOwnProperty.call(targetSnapshot, "tournamentHistory")) {
-                        if (targetSnapshot.expectedAfterHistorySignature) {
-                            if (wesmaStableSignature(root.tournamentHistory || []) !== targetSnapshot.expectedAfterHistorySignature) return;
-                        } else if (!sequenceMatches) return;
+                    const currentActionSeq = Number(root.globalClickSequence) || 0;
+                    if (snapshotActionSeq > 0) {
+                        if (snapshotActionSeq !== currentActionSeq) return;
+                    } else {
+                        if (!targetSnapshot.expectedAfterTeamsSignature ||
+                            wesmaStableSignature(root.teams || []) !== targetSnapshot.expectedAfterTeamsSignature) return;
+                        if (Object.prototype.hasOwnProperty.call(targetSnapshot, "tournamentHistory") &&
+                            (!targetSnapshot.expectedAfterHistorySignature || wesmaStableSignature(root.tournamentHistory || []) !== targetSnapshot.expectedAfterHistorySignature)) return;
                     }
                     const currentSnapshot = createUndoSnapshotFromFirebaseRoot(root,
                         direction === "undo" ? "State before Redo" : "State before Undo");
@@ -8176,7 +8185,7 @@
                     };
                 });
                 if (!result.committed || !result.value || !Array.isArray(result.value.teams)) {
-                    showToast(direction === "undo" ? "⚠️ ഈ പഴയ Undo രേഖ സുരക്ഷിതമായി പരിശോധിക്കാനാവില്ല, അല്ലെങ്കിൽ പിന്നീട് പുതിയ മാറ്റം വന്നിട്ടുണ്ട്. ഡാറ്റ സംരക്ഷിക്കാൻ Undo റദ്ദാക്കി." : "⚠️ ഈ പഴയ Redo രേഖ സുരക്ഷിതമായി പരിശോധിക്കാനാവില്ല. ഡാറ്റ സംരക്ഷിക്കാൻ Redo റദ്ദാക്കി.");
+                    showToast(direction === "undo" ? "⚠️ Undo നടന്നില്ല: Undo രേഖ ലഭ്യമല്ല, അല്ലെങ്കിൽ മറ്റൊരു ഫോണിൽ പുതിയ മാറ്റം വന്നിട്ടുണ്ട്. ഡാറ്റ സംരക്ഷിക്കാൻ നടപടി റദ്ദാക്കി." : "⚠️ Redo നടന്നില്ല: Redo രേഖ ലഭ്യമല്ല, അല്ലെങ്കിൽ മറ്റൊരു ഫോണിൽ പുതിയ മാറ്റം വന്നിട്ടുണ്ട്. ഡാറ്റ സംരക്ഷിക്കാൻ നടപടി റദ്ദാക്കി.");
                     return;
                 }
                 const data = result.value;
