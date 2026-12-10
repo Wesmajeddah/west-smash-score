@@ -3067,11 +3067,9 @@
 
                     const matchingWinLog = winnerLogs.find(log => String(log.result || '').toUpperCase() === 'WIN' &&
                         (matchId ? String(log.matchId || '') === matchId : ((!seq || Number(log.seq) === seq) && normalizeHistoryTimestamp(log.timestamp) === timestamp)));
-                    const liveWinner = !isMatchEnded ? teams.find(t => String(t && t.id) === String(winner.id)) : null;
-                    const liveLoser = !isMatchEnded ? teams.find(t => String(t && t.id) === String(loser.id)) : null;
                     events.push({
-                        winner: String((liveWinner && liveWinner.name) || defeat.winnerName || (matchingWinLog && matchingWinLog.teamNameAtMatch) || winner.name),
-                        loser: String((liveLoser && liveLoser.name) || defeat.name || loser.name),
+                        winner: String(defeat.winnerName || (matchingWinLog && matchingWinLog.teamNameAtMatch) || winner.name),
+                        loser: String(defeat.name || loser.name),
                         winnerId: winner.id,
                         loserId: loser.id,
                         matchId,
@@ -3266,13 +3264,6 @@
                 : null;
             const sessionTeams = endedTeams || (Array.isArray(teams) ? teams : []);
             const sourceTeam = sessionTeams.find(t => String(t && t.id) === String(team.id)) || team;
-            // During a LIVE session, display the current editable team name for a
-            // paired opponent ID. Keep immutable ended-session/history names intact.
-            const liveNameById = new Map((Array.isArray(teams) ? teams : []).map(t => [String(t && t.id), String(t && t.name || '').trim()]));
-            const resolveSessionOpponentName = log => {
-                if (isMatchEnded || !log || log.opponentId == null) return String(log && log.opponent || '').trim();
-                return liveNameById.get(String(log.opponentId)) || String(log.opponent || '').trim();
-            };
 
             let sessionStart = normalizeHistoryTimestamp(
                 isMatchEnded && lastEndedChampionSnapshot
@@ -3299,7 +3290,7 @@
             });
             const directLogs = dedupeMatchHistoryLogs(filtered).map(log => ({
                 ...log,
-                opponent: resolveSessionOpponentName(log),
+                opponent: String(log && log.opponent || '').trim(),
                 durationMinutes: Math.max(0, Number(log && log.durationMinutes) || 0)
             }));
             // A direct log without an opponent is incomplete. Do not return it as
@@ -3415,7 +3406,6 @@
             });
 
             const recoveredDeduped = dedupeMatchHistoryLogs(recovered)
-                .map(log => ({ ...log, opponent: resolveSessionOpponentName(log) }))
                 .filter(log => log && String(log.opponent || '').trim());
             if (recoveredDeduped.length) return recoveredDeduped;
 
@@ -6658,26 +6648,10 @@
         function initWesmaCinematicEmbed(sessionId) {
             const host = document.getElementById("wesma-cinematic-embed-host");
             if (!host) return;
-            const cinematicTeamsSource = lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams) ? lastEndedChampionSnapshot.teams : teams;
-            const cinematicLiveNames = new Map((Array.isArray(teams) ? teams : []).map(t => [String(t && t.id), String(t && t.name || '').trim()]));
-            const cinematicTeams = wesmaDeepClone(Array.isArray(cinematicTeamsSource) ? cinematicTeamsSource : []);
-            // Names are presentation-only: preserve every archived score, counter,
-            // match log and stable ID; never rewrite tournamentHistory.
-            cinematicTeams.forEach(t => {
-                const currentName = cinematicLiveNames.get(String(t && t.id));
-                if (currentName) t.name = currentName;
-            });
-            const cinematicSnapshot = lastEndedChampionSnapshot ? wesmaDeepClone(lastEndedChampionSnapshot) : null;
-            if (cinematicSnapshot && Array.isArray(cinematicSnapshot.teams)) {
-                cinematicSnapshot.teams.forEach(t => {
-                    const currentName = cinematicLiveNames.get(String(t && t.id));
-                    if (currentName) t.name = currentName;
-                });
-            }
             const payload = {
-                teams: cinematicTeams,
+                teams: wesmaDeepClone(lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams) ? lastEndedChampionSnapshot.teams : teams),
                 tournamentHistory: wesmaDeepClone(Array.isArray(tournamentHistory) ? tournamentHistory : []),
-                lastEndedChampionSnapshot: cinematicSnapshot
+                lastEndedChampionSnapshot: lastEndedChampionSnapshot ? wesmaDeepClone(lastEndedChampionSnapshot) : null
             };
             let frame = host.querySelector("iframe[data-wesma-cinematic]");
             const sendData = () => {
