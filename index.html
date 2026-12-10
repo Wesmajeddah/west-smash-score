@@ -1227,7 +1227,7 @@
                         </div>
                     </div>
                     <div class="text-[9px] text-slate-500 mb-2">Tournament options</div>
-                    <button id="wesma-admin-open" type="button" onclick="document.getElementById('end-modal-reset-dropdown').classList.add('hidden'); openWesmaDeviceAdminPanel();" class="w-full text-left bg-[#5c4033] hover:bg-[#4e342e] text-white font-bold py-2.5 px-2.5 rounded-lg text-[10px] flex items-center gap-1.5 cursor-pointer" style="display:none"><i class="fa-solid fa-shield-halved"></i> DEVICE ADMIN</button>
+                    <button id="wesma-admin-open" type="button" onclick="document.getElementById('end-modal-reset-dropdown').classList.add('hidden'); openWesmaDeviceAdminPanel();" class="w-full text-left bg-[#5c4033] hover:bg-[#4e342e] text-white font-bold py-2.5 px-2.5 rounded-lg text-[10px] flex items-center gap-1.5 cursor-pointer"><i class="fa-solid fa-shield-halved"></i> DEVICE ADMIN</button>
                     <button type="button" onclick="document.getElementById('end-modal-reset-dropdown').classList.add('hidden'); resetScores()" class="w-full text-left bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold py-2.5 px-2.5 rounded-lg border border-rose-200 text-[10px] flex items-center gap-1.5 cursor-pointer"><i class="fa-solid fa-rotate-right text-rose-600"></i> ടൂർണമെന്റ് റീസെറ്റ് / Reset</button>
                     <div class="mt-2 pt-2 border-t border-[#e6decb] space-y-1.5">
                         <div class="text-[9px] font-black tracking-wider text-[#5c4033]"><i class="fa-regular fa-clock mr-1"></i> SCHEDULE AUTO RESET & START</div>
@@ -2078,10 +2078,17 @@
         function openWesmaDeviceAdminPanel() {
             const panel = document.getElementById("wesma-device-status");
             if (panel) panel.style.display = "flex";
-            if (wesmaAuth && wesmaAuth.currentUser && wesmaAuth.currentUser.uid === WESMA_ADMIN_UID) {
-                showWesmaDeviceStatus("Administrator access granted. Review pending requests below.", WESMA_ADMIN_UID);
-                attachWesmaAdminRequests();
+            const user = wesmaAuth && wesmaAuth.currentUser;
+            if (!user) {
+                showWesmaDeviceStatus("ADMIN CHECK: Firebase sign-in is not ready. Check internet/Firebase Authentication, then reload.");
+                return;
             }
+            if (user.uid !== WESMA_ADMIN_UID) {
+                showWesmaDeviceStatus("ADMIN UID MISMATCH. This phone is not authenticated as the configured master administrator. Current Device ID: " + user.uid + " | Configured Admin ID: " + WESMA_ADMIN_UID + ". No approval permission was granted.", user.uid);
+                return;
+            }
+            showWesmaDeviceStatus("ADMIN VERIFIED. Loading incoming device requests…", user.uid);
+            attachWesmaAdminRequests();
         }
         window.openWesmaDeviceAdminPanel = openWesmaDeviceAdminPanel;
 
@@ -2105,12 +2112,17 @@
                     location.reload();
                     return true;
                 }
-                await wesmaAccessRoot.child("requests").child(user.uid).set({
+                const requestRef = wesmaAccessRoot.child("requests").child(user.uid);
+                await requestRef.set({
                     status: "pending",
                     label: (navigator.userAgent || "Web device").slice(0, 180),
                     requestedAt: firebase.database.ServerValue.TIMESTAMP
                 });
-                if (status) status.textContent = "Access request sent. Ask the administrator to open DEVICE ADMIN and approve this device.";
+                const verifyRequest = await requestRef.once("value");
+                if (!verifyRequest.exists() || !verifyRequest.val() || verifyRequest.val().status !== "pending") {
+                    throw new Error("Firebase did not confirm the pending request at wesma_access/requests/" + user.uid);
+                }
+                if (status) status.textContent = "REQUEST SENT AND VERIFIED in Firebase. Ask the master phone to open DEVICE ADMIN.";
                 const msg = document.getElementById("wesma-device-message");
                 if (msg) msg.textContent = "Access request sent. Waiting for administrator approval.";
                 return true;
@@ -2125,9 +2137,19 @@
         window.requestWesmaDeviceAccess = requestWesmaDeviceAccess;
 
         function attachWesmaAdminRequests() {
-            if (!wesmaAccessRoot || !wesmaAuth || !wesmaAuth.currentUser || wesmaAuth.currentUser.uid !== WESMA_ADMIN_UID) return;
+            if (!wesmaAccessRoot || !wesmaAuth || !wesmaAuth.currentUser) {
+                showWesmaDeviceStatus("ADMIN ERROR: Firebase database/auth is not initialized. Check connection and Firebase SDK.");
+                return;
+            }
+            if (wesmaAuth.currentUser.uid !== WESMA_ADMIN_UID) {
+                showWesmaDeviceStatus("ADMIN UID MISMATCH. Current Device ID: " + wesmaAuth.currentUser.uid + " | Configured Admin ID: " + WESMA_ADMIN_UID + ".", wesmaAuth.currentUser.uid);
+                return;
+            }
             const box = document.getElementById("wesma-admin-requests");
-            if (!box) return;
+            if (!box) {
+                showWesmaDeviceStatus("ADMIN PANEL ERROR: Request list container is missing from this HTML.", wesmaAuth.currentUser.uid);
+                return;
+            }
             if (wesmaApprovalListenerAttached) return;
             wesmaApprovalListenerAttached = true;
             wesmaAccessRoot.child("requests").on("value", snap => {
@@ -8115,10 +8137,20 @@
                     if (!source.length) return;
                     const targetSnapshot = source[source.length - 1];
                     if (!targetSnapshot || !Array.isArray(targetSnapshot.teams)) return;
-                    if (!targetSnapshot.expectedAfterTeamsSignature ||
-                        wesmaStableSignature(root.teams || []) !== targetSnapshot.expectedAfterTeamsSignature) return;
-                    if (Object.prototype.hasOwnProperty.call(targetSnapshot, "tournamentHistory") &&
-                        (!targetSnapshot.expectedAfterHistorySignature || wesmaStableSignature(root.tournamentHistory || []) !== targetSnapshot.expectedAfterHistorySignature)) return;
+                    // Use the shared action sequence as the primary concurrency guard.
+                    // Firebase may normalize optional fields, so a byte-for-byte snapshot
+                    // signature can reject a valid Redo even when no later score action exists.
+                    // A newer action on any phone still blocks Undo/Redo to avoid overwriting it.
+                    const snapshotActionSeq = Number(targetSnapshot.actionSeq) || 0;
+                    const currentActionSeq = Number(root.globalClickSequence) || 0;
+                    if (snapshotActionSeq > 0) {
+                        if (snapshotActionSeq !== currentActionSeq) return;
+                    } else {
+                        if (!targetSnapshot.expectedAfterTeamsSignature ||
+                            wesmaStableSignature(root.teams || []) !== targetSnapshot.expectedAfterTeamsSignature) return;
+                        if (Object.prototype.hasOwnProperty.call(targetSnapshot, "tournamentHistory") &&
+                            (!targetSnapshot.expectedAfterHistorySignature || wesmaStableSignature(root.tournamentHistory || []) !== targetSnapshot.expectedAfterHistorySignature)) return;
+                    }
                     const currentSnapshot = createUndoSnapshotFromFirebaseRoot(root,
                         direction === "undo" ? "State before Redo" : "State before Undo");
                     currentSnapshot.expectedAfterTeamsSignature = wesmaStableSignature(targetSnapshot.teams);
@@ -8153,7 +8185,7 @@
                     };
                 });
                 if (!result.committed || !result.value || !Array.isArray(result.value.teams)) {
-                    showToast(direction === "undo" ? "⚠️ ഈ പഴയ Undo രേഖ സുരക്ഷിതമായി പരിശോധിക്കാനാവില്ല, അല്ലെങ്കിൽ പിന്നീട് പുതിയ മാറ്റം വന്നിട്ടുണ്ട്. ഡാറ്റ സംരക്ഷിക്കാൻ Undo റദ്ദാക്കി." : "⚠️ ഈ പഴയ Redo രേഖ സുരക്ഷിതമായി പരിശോധിക്കാനാവില്ല. ഡാറ്റ സംരക്ഷിക്കാൻ Redo റദ്ദാക്കി.");
+                    showToast(direction === "undo" ? "⚠️ Undo നടന്നില്ല: Undo രേഖ ലഭ്യമല്ല, അല്ലെങ്കിൽ മറ്റൊരു ഫോണിൽ പുതിയ മാറ്റം വന്നിട്ടുണ്ട്. ഡാറ്റ സംരക്ഷിക്കാൻ നടപടി റദ്ദാക്കി." : "⚠️ Redo നടന്നില്ല: Redo രേഖ ലഭ്യമല്ല, അല്ലെങ്കിൽ മറ്റൊരു ഫോണിൽ പുതിയ മാറ്റം വന്നിട്ടുണ്ട്. ഡാറ്റ സംരക്ഷിക്കാൻ നടപടി റദ്ദാക്കി.");
                     return;
                 }
                 const data = result.value;
