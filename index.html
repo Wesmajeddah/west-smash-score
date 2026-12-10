@@ -2034,7 +2034,19 @@
         let wesmaAccessRoot = null;
         let wesmaApprovalListenerAttached = false;
         let wesmaServerTimeOffset = 0;
-        function wesmaNow() { return Date.now() + (Number(wesmaServerTimeOffset) || 0); }
+        let wesmaClockAnchorServer = null;
+        let wesmaClockAnchorPerf = null;
+        let wesmaClockOffsetReady = false;
+        function wesmaNow() {
+            // Anchor once to Firebase server time, then advance with the monotonic
+            // performance clock. Device wall-clock corrections and reconnect offset
+            // refreshes can no longer make elapsed session duration jump backwards.
+            if (wesmaClockAnchorServer !== null && wesmaClockAnchorPerf !== null &&
+                typeof performance !== "undefined" && Number.isFinite(performance.now())) {
+                return wesmaClockAnchorServer + (performance.now() - wesmaClockAnchorPerf);
+            }
+            return Date.now() + (Number(wesmaServerTimeOffset) || 0);
+        }
 
         try {
             if (typeof firebase !== 'undefined') {
@@ -2049,6 +2061,11 @@
                     const offset = Number(snapshot.val());
                     if (Number.isFinite(offset)) {
                         wesmaServerTimeOffset = offset;
+                        if (!wesmaClockOffsetReady) {
+                            wesmaClockAnchorServer = Date.now() + offset;
+                            wesmaClockAnchorPerf = (typeof performance !== "undefined" && Number.isFinite(performance.now())) ? performance.now() : null;
+                            wesmaClockOffsetReady = true;
+                        }
                         refreshLiveTimerDisplay();
                     }
                 });
@@ -6664,6 +6681,19 @@
         let wesmaSharedMusicLatest = null;
         let wesmaSharedMusicUploadInProgress = false;
 
+        function syncWesmaCinematicDataToFrame() {
+            const host = document.getElementById("wesma-cinematic-embed-host");
+            const frame = host && host.querySelector("iframe[data-wesma-cinematic]");
+            if (!frame || !frame.contentWindow) return;
+            const payload = {
+                teams: wesmaDeepClone(lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams) ? lastEndedChampionSnapshot.teams : teams),
+                tournamentHistory: wesmaDeepClone(Array.isArray(tournamentHistory) ? tournamentHistory : []),
+                lastEndedChampionSnapshot: lastEndedChampionSnapshot ? wesmaDeepClone(lastEndedChampionSnapshot) : null
+            };
+            try { frame.contentWindow.postMessage({ type: "WESMA_CINEMATIC_DATA", payload }, "*"); }
+            catch (e) { console.warn("Cinematic data handoff failed:", e); }
+        }
+
         function initWesmaCinematicEmbed(sessionId) {
             const host = document.getElementById("wesma-cinematic-embed-host");
             if (!host) return;
@@ -6673,10 +6703,7 @@
                 lastEndedChampionSnapshot: lastEndedChampionSnapshot ? wesmaDeepClone(lastEndedChampionSnapshot) : null
             };
             let frame = host.querySelector("iframe[data-wesma-cinematic]");
-            const sendData = () => {
-                try { if (frame && frame.contentWindow) frame.contentWindow.postMessage({ type: "WESMA_CINEMATIC_DATA", payload }, "*"); }
-                catch (e) { console.warn("Cinematic data handoff failed:", e); }
-            };
+            const sendData = () => syncWesmaCinematicDataToFrame();
             if (frame) { sendData(); return; }
             try {
                 const sourceNode = document.getElementById("wesma-cinematic-source-b64");
@@ -7325,6 +7352,9 @@
             if(totalPlayEl) totalPlayEl.textContent = totalPlays;
             updateMainTopLastDefeatedBar();
             updateStartButtonState();
+            // Keep the already-open cinematic iframe synchronized with every
+            // authoritative/local render, including live score and history updates.
+            syncWesmaCinematicDataToFrame();
         }
 
         async function commitScoreMinus(teamId) {
