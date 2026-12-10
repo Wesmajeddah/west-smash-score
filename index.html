@@ -2078,9 +2078,12 @@
         function openWesmaDeviceAdminPanel() {
             const panel = document.getElementById("wesma-device-status");
             if (panel) panel.style.display = "flex";
-            if (wesmaAuth && wesmaAuth.currentUser && wesmaAuth.currentUser.uid === WESMA_ADMIN_UID) {
-                showWesmaDeviceStatus("Administrator access granted. Review pending requests below.", WESMA_ADMIN_UID);
+            const currentUid = wesmaAuth && wesmaAuth.currentUser ? wesmaAuth.currentUser.uid : "";
+            if (currentUid === WESMA_ADMIN_UID) {
+                showWesmaDeviceStatus("Administrator access granted. Review pending requests below.", currentUid);
                 attachWesmaAdminRequests();
+            } else {
+                showWesmaDeviceStatus("This device is not signed in with the registered WESMA administrator identity. Requests cannot be approved from this device until the original administrator identity is restored.", currentUid || undefined);
             }
         }
         window.openWesmaDeviceAdminPanel = openWesmaDeviceAdminPanel;
@@ -2187,9 +2190,9 @@
 
         async function checkWesmaDeviceApproval(user) {
             const uid = user.uid;
+            const adminButton = document.getElementById("wesma-admin-open");
+            if (adminButton) adminButton.style.display = "block";
             if (uid === WESMA_ADMIN_UID) {
-                const adminButton = document.getElementById("wesma-admin-open");
-                if (adminButton) adminButton.style.display = "block";
                 showWesmaDeviceStatus("Administrator access granted. Use DEVICE ADMIN to approve or revoke devices.", uid);
                 attachWesmaAdminRequests();
                 startWesmaAfterApproval();
@@ -4579,6 +4582,86 @@
                     resolve(!!committed);
                 }, false);
             });
+        }
+
+        function syncCurrentLiveSessionHistoryRecord() {
+            const sessionId = String(tournamentStartTimestamp || sessionHistorySavedId || "");
+            if (!sessionId || !Array.isArray(tournamentHistory)) return Promise.resolve(false);
+            const index = tournamentHistory.findIndex(record => record &&
+                String(record.sessionId || record.startTimestamp || record.id || "") === sessionId);
+            if (index < 0) return Promise.resolve(false);
+
+            const updatedRecord = {
+                ...wesmaDeepClone(tournamentHistory[index]),
+                teams: wesmaDeepClone(teams).map(team => ({ ...team, sessionId: String(team.sessionId || sessionId) })),
+                totalPlays: calculateTotalPlays(),
+                totalMatches: Math.floor(calculateTotalPlays() / 2)
+            };
+            tournamentHistory[index] = updatedRecord;
+            saveLocalBackup();
+            updateHistorySummaryText();
+            if (!dbRef) return Promise.resolve(false);
+
+            const historyRef = dbRef.child("tournamentHistory");
+            return new Promise(resolve => {
+                historyRef.transaction(current => {
+                    const list = dedupeHistoryRecords(Array.isArray(current) ? current :
+                        (current && typeof current === "object" ? Object.values(current) : []));
+                    const remoteIndex = list.findIndex(record => record &&
+                        String(record.sessionId || record.startTimestamp || record.id || "") === sessionId);
+                    if (remoteIndex < 0) return list;
+                    list[remoteIndex] = wesmaDeepClone(updatedRecord);
+                    return dedupeHistoryRecords(list);
+                }, (error, committed, snapshot) => {
+                    if (error) {
+                        console.error("Current live-session history update failed:", error);
+                        showToast("⚠️ Live History sync failed: " + (error.code || error.message || error));
+                        resolve(false);
+                        return;
+                    }
+                    if (snapshot && Array.isArray(snapshot.val())) {
+                        tournamentHistory = dedupeHistoryRecords(snapshot.val());
+                        saveLocalBackup();
+                        updateHistorySummaryText();
+                    }
+                    resolve(!!committed);
+                }, false);
+            });
+        }
+
+        function propagateLiveTeamNameToCurrentSession(teamId, oldName, newName) {
+            const id = String(teamId);
+            const activeSession = String(tournamentStartTimestamp || sessionHistorySavedId || "");
+            const updateReferences = teamList => {
+                (Array.isArray(teamList) ? teamList : []).forEach(other => {
+                    if (!other) return;
+                    (Array.isArray(other.defeatedDetails) ? other.defeatedDetails : []).forEach(detail => {
+                        if (detail && String(detail.teamId ?? detail.id ?? "") === id) detail.name = newName;
+                    });
+                    (Array.isArray(other.matchHistoryLog) ? other.matchHistoryLog : []).forEach(log => {
+                        if (!log) return;
+                        const logSession = String(log.sessionId || activeSession);
+                        if (activeSession && logSession !== activeSession) return;
+                        if (String(log.opponentId ?? log.opponentTeamId ?? log.teamId ?? "") === id) {
+                            if (Object.prototype.hasOwnProperty.call(log, "opponent")) log.opponent = newName;
+                            if (Object.prototype.hasOwnProperty.call(log, "opponentName")) log.opponentName = newName;
+                        }
+                    });
+                });
+            };
+            updateReferences(teams);
+            if (lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams)) {
+                lastEndedChampionSnapshot.teams = wesmaDeepClone(teams);
+            }
+            // Only the currently active/completed session is refreshed. Older archived
+            // tournament records remain immutable.
+            const record = (tournamentHistory || []).find(item => item &&
+                String(item.sessionId || item.startTimestamp || item.id || "") === activeSession);
+            if (record) {
+                record.teams = wesmaDeepClone(teams).map(item => ({ ...item, sessionId: String(item.sessionId || activeSession) }));
+                record.totalPlays = calculateTotalPlays();
+                record.totalMatches = Math.floor(record.totalPlays / 2);
+            }
         }
 
         function saveHistoryRecordTransaction(record) {
@@ -8274,11 +8357,10 @@
                 team.name = nameInput;
                 teamNameOverrides[String(team.id)] = nameInput;
                 team.isDisabled = tempModalTeamDisabledState;
-                // Immutable-history rule: a current team rename must not rewrite names
-                // captured in old match logs, Last Defeated snapshots, or archived sessions.
+                propagateLiveTeamNameToCurrentSession(team.id, oldName, nameInput);
                 saveLocalBackup();
-                persistMergedHistory();
                 saveData();
+                if (isMatchEnded && sessionHistorySavedId) syncCurrentLiveSessionHistoryRecord();
                 render();
                 showToast("ടീം വിവരങ്ങളും സ്റ്റാറ്റസും അപ്ഡേറ്റ് ചെയ്തു!");
             }
@@ -8419,13 +8501,14 @@
                 return;
             }
 
+            captureUndoSnapshot(`ADDED TEAM: ${nameInput}`);
             const newId = Math.max(Date.now(), ...teams.map(t => (Number(t.id) || 0) + 1));
             const randomBadgeBg = badgeColorsList[Math.floor(Math.random() * badgeColorsList.length)];
 
             teams.push({
                 id: newId,
                 name: nameInput,
-                sessionId: normalizeHistoryTimestamp(tournamentStartTimestamp) ? String(normalizeHistoryTimestamp(tournamentStartTimestamp)) : "",
+                sessionId: normalizeHistoryTimestamp(tournamentStartTimestamp) ? String(normalizeHistoryTimestamp(tournamentStartTimestamp)) : String(sessionHistorySavedId || ""),
                 wins: 0,
                 losses: 0,
                 played: 0,
@@ -8447,6 +8530,7 @@
                 lastEndedChampionSnapshot.teams = wesmaDeepClone(teams);
             }
             saveData();
+            if (isMatchEnded && sessionHistorySavedId) syncCurrentLiveSessionHistoryRecord();
             render();
             refreshChampionStatusLive();
             closeAddTeamModal();
