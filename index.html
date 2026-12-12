@@ -1818,6 +1818,12 @@
         // the fields changed locally instead of replacing the complete team array.
         let teamSyncBase = null;
         let teamNameSyncBase = null;
+        // Keep the last Firebase-confirmed base in the local backup. This is
+        // essential after refresh: without it, the first remote snapshot cannot
+        // distinguish unsynced local score/log changes from old local state.
+        let localBackupRecoveryTeams = null;
+        let localBackupRecoveryTimestamp = 0;
+        let localBackupRecoveryPending = false;
         let firebaseWritePending = 0;
         let matchCorrectionTarget = null;
         let firebaseLastWriteError = null;
@@ -1993,6 +1999,14 @@
                     const parsed = JSON.parse(localData);
                     if (parsed && parsed.teams) {
                         teams = parsed.teams;
+                        localBackupRecoveryTeams = wesmaDeepClone(parsed.teams);
+                        localBackupRecoveryTimestamp = Number(parsed.lastActionTimestamp) || 0;
+                        localBackupRecoveryPending = true;
+                        // Restore the last server-confirmed snapshots so the normal
+                        // three-way merge can safely replay only local changes after refresh.
+                        teamSyncBase = Array.isArray(parsed.teamSyncBase) ? wesmaDeepClone(parsed.teamSyncBase) : null;
+                        teamNameSyncBase = parsed.teamNameSyncBase && typeof parsed.teamNameSyncBase === 'object'
+                            ? wesmaDeepClone(parsed.teamNameSyncBase) : null;
                         teamNameOverrides = parsed.teamNameOverrides && typeof parsed.teamNameOverrides === 'object'
                             ? parsed.teamNameOverrides
                             : Object.fromEntries(parsed.teams.map(team => [String(team.id), team.name]));
@@ -2698,6 +2712,58 @@
             return [];
         }
 
+        function mergeRecoveredLocalTeamSnapshot(remoteTeams, localTeams, activeEpoch) {
+            const result = wesmaDeepClone(Array.isArray(remoteTeams) ? remoteTeams : []);
+            const localById = new Map((Array.isArray(localTeams) ? localTeams : []).map(team => [String(team.id), team]));
+            const epoch = normalizeHistoryTimestamp(activeEpoch);
+            const signature = item => {
+                if (item && item.matchId) return `match:${String(item.matchId)}`;
+                return JSON.stringify(item);
+            };
+            result.forEach(remoteTeam => {
+                const localTeam = localById.get(String(remoteTeam.id));
+                if (!localTeam) return;
+                const remoteEpoch = normalizeHistoryTimestamp(remoteTeam.sessionId);
+                const localEpoch = normalizeHistoryTimestamp(localTeam.sessionId);
+                // Never replay a backup from a different/older tournament session.
+                if (epoch && localEpoch && localEpoch !== epoch) return;
+                if (remoteEpoch && localEpoch && remoteEpoch !== localEpoch) return;
+                const remoteLogs = Array.isArray(remoteTeam.matchHistoryLog) ? remoteTeam.matchHistoryLog : [];
+                const localLogs = Array.isArray(localTeam.matchHistoryLog) ? localTeam.matchHistoryLog : [];
+                const bySignature = new Map();
+                [...remoteLogs, ...localLogs].forEach(log => bySignature.set(signature(log), log));
+                remoteTeam.matchHistoryLog = dedupeMatchHistoryLogs([...bySignature.values()]);
+                const remoteDetails = Array.isArray(remoteTeam.defeatedDetails) ? remoteTeam.defeatedDetails : [];
+                const localDetails = Array.isArray(localTeam.defeatedDetails) ? localTeam.defeatedDetails : [];
+                const detailMap = new Map();
+                [...remoteDetails, ...localDetails].forEach(detail => detailMap.set(signature(detail), detail));
+                remoteTeam.defeatedDetails = [...detailMap.values()];
+                // Retain the highest counters while the merged log provides exact
+                // current-session counts whenever it contains match records.
+                const sessionLogs = remoteTeam.matchHistoryLog.filter(log => {
+                    if (!log || !['WIN','LOSS'].includes(String(log.result || '').toUpperCase())) return false;
+                    const logEpoch = normalizeHistoryTimestamp(log.sessionId);
+                    const logTime = normalizeHistoryTimestamp(log.timestamp);
+                    return epoch ? (logEpoch ? logEpoch === epoch : logTime >= epoch) : true;
+                });
+                if (sessionLogs.length) {
+                    remoteTeam.wins = sessionLogs.filter(log => String(log.result).toUpperCase() === 'WIN').length;
+                    remoteTeam.losses = sessionLogs.filter(log => String(log.result).toUpperCase() === 'LOSS').length;
+                    remoteTeam.played = remoteTeam.wins + remoteTeam.losses;
+                } else {
+                    remoteTeam.wins = Math.max(Number(remoteTeam.wins)||0, Number(localTeam.wins)||0);
+                    remoteTeam.losses = Math.max(Number(remoteTeam.losses)||0, Number(localTeam.losses)||0);
+                    remoteTeam.played = Math.max(Number(remoteTeam.played)||0, Number(localTeam.played)||0);
+                }
+                remoteTeam.totalTimeSpentMinutes = Math.max(Number(remoteTeam.totalTimeSpentMinutes)||0, Number(localTeam.totalTimeSpentMinutes)||0);
+                ['lastMatchTime','lastClickTime','clickOrder','matchInterval'].forEach(key => {
+                    remoteTeam[key] = Math.max(Number(remoteTeam[key])||0, Number(localTeam[key])||0);
+                });
+                if (localTeam.sessionId && !remoteTeam.sessionId) remoteTeam.sessionId = localTeam.sessionId;
+            });
+            return result;
+        }
+
         function hasRecoverableFirebaseData(data) {
             if (!data || typeof data !== "object") return false;
             const teamList = normalizeFirebaseTeamList(data.teams);
@@ -2781,11 +2847,18 @@
                         } else {
                             remoteTeamsSessionEpoch = "";
                         }
+                        const recoverLocalBackup = !teamSyncBase && localBackupRecoveryPending && localBackupRecoveryTeams &&
+                            localBackupRecoveryTimestamp > (Number(data.lastActionTimestamp) || 0) &&
+                            (!activeEpochNumber || !localBackupRecoveryTeams.some(t => t && t.sessionId && normalizeHistoryTimestamp(t.sessionId) !== activeEpochNumber));
                         const mergedIncomingTeams = teamSyncBase
                             ? mergeChangedTeamSnapshot(incomingTeams, teamSyncBase, wesmaDeepClone(teams))
-                            : wesmaDeepClone(incomingTeams);
+                            : (recoverLocalBackup
+                                ? mergeRecoveredLocalTeamSnapshot(incomingTeams, localBackupRecoveryTeams, activeEpochNumber || tournamentStartTimestamp)
+                                : wesmaDeepClone(incomingTeams));
                         teamSyncBase = wesmaDeepClone(incomingTeams);
                         teams = mergedIncomingTeams;
+                        localBackupRecoveryPending = false;
+                        localBackupRecoveryTeams = null;
 
                         const incomingNameOverrides = data.teamNameOverrides && typeof data.teamNameOverrides === 'object'
                             ? wesmaDeepClone(data.teamNameOverrides)
@@ -2801,7 +2874,8 @@
                         tournamentStartTimestamp = activeEpochNumber > 0
                             ? activeEpochNumber
                             : (data.tournamentStartTimestamp || null);
-                        lastActionTimestamp = data.lastActionTimestamp || null;
+                        lastActionTimestamp = (recoverLocalBackup
+                            ? localBackupRecoveryTimestamp : (data.lastActionTimestamp || null));
                         historyDeletedKeys = Array.isArray(data.historyDeletedKeys) ? data.historyDeletedKeys : historyDeletedKeys;
                         const firebaseHistory = dedupeHistoryRecords(data.tournamentHistory || []);
                         const localHistory = dedupeHistoryRecords(Array.isArray(tournamentHistory) ? tournamentHistory : []);
@@ -2846,7 +2920,8 @@
                         }
                         saveLocalBackup();
                         pushWesmaCinematicData();
-                        refreshLiveTimerDisplay();
+                        if (tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded) startLiveTimer();
+                        else refreshLiveTimerDisplay();
                         refreshScheduledStartUI();
                         checkScheduledMatchStart();
                     } else if (!hasRecoverableFirebaseData(data)) {
@@ -4140,7 +4215,10 @@
                     teams, teamNameOverrides, tournamentStartTimestamp, lastActionTimestamp,
                     tournamentHistory, historyDeletedKeys, globalClickSequence, isMatchEnded, isTournamentLocked,
                     lastActionSnapshot, lastActionDescription, undoHistoryStack, redoHistoryStack, sessionHistorySavedId, scheduledMatchStartAt,
-                    lastEndedChampionSnapshot
+                    lastEndedChampionSnapshot,
+                    teamSyncBase: Array.isArray(teamSyncBase) ? wesmaDeepClone(teamSyncBase) : null,
+                    teamNameSyncBase: teamNameSyncBase && typeof teamNameSyncBase === 'object' ? wesmaDeepClone(teamNameSyncBase) : null,
+                    backupSavedAt: Date.now()
                 };
                 localStorage.setItem('wesma_local_backup_v135', JSON.stringify(payload));
                 pushWesmaCinematicData();
@@ -4407,14 +4485,22 @@
                         return true;
                     }
 
-                    // Repair an inactive/missing guard only when root metadata confirms
-                    // this exact session is still LIVE. Never revive an ended/newer match.
-                    const rootSnapshot = await dbRef.once("value");
-                    const root = rootSnapshot.val() || {};
-                    const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                    if (rootEpoch !== targetNumber || root.isMatchEnded === true || root.isTournamentLocked === true) {
-                        console.warn("Session sync blocked: Firebase root does not confirm this exact LIVE session.", {
-                            target, rootEpoch, isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
+                    // Read only the three metadata child paths. The database rules may
+                    // intentionally deny reads at the root while permitting these child
+                    // records; a root read here would reject every score on those setups.
+                    // Never revive an ended/newer match: all three values must confirm
+                    // this exact active session before the guard/team migration is repaired.
+                    const [startSnapshot, endedSnapshot, lockedSnapshot] = await Promise.all([
+                        dbRef.child("tournamentStartTimestamp").once("value"),
+                        dbRef.child("isMatchEnded").once("value"),
+                        dbRef.child("isTournamentLocked").once("value")
+                    ]);
+                    const rootEpoch = normalizeHistoryTimestamp(startSnapshot.val());
+                    const remoteEnded = endedSnapshot.val() === true;
+                    const remoteLocked = lockedSnapshot.val() === true;
+                    if (rootEpoch !== targetNumber || remoteEnded || remoteLocked) {
+                        console.warn("Session sync blocked: Firebase child metadata does not confirm this exact LIVE session.", {
+                            target, rootEpoch, isMatchEnded: remoteEnded, isTournamentLocked: remoteLocked
                         });
                         return false;
                     }
