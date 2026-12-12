@@ -1818,12 +1818,6 @@
         // the fields changed locally instead of replacing the complete team array.
         let teamSyncBase = null;
         let teamNameSyncBase = null;
-        // Keep the last Firebase-confirmed base in the local backup. This is
-        // essential after refresh: without it, the first remote snapshot cannot
-        // distinguish unsynced local score/log changes from old local state.
-        let localBackupRecoveryTeams = null;
-        let localBackupRecoveryTimestamp = 0;
-        let localBackupRecoveryPending = false;
         let firebaseWritePending = 0;
         let matchCorrectionTarget = null;
         let firebaseLastWriteError = null;
@@ -1999,14 +1993,6 @@
                     const parsed = JSON.parse(localData);
                     if (parsed && parsed.teams) {
                         teams = parsed.teams;
-                        localBackupRecoveryTeams = wesmaDeepClone(parsed.teams);
-                        localBackupRecoveryTimestamp = Number(parsed.lastActionTimestamp) || 0;
-                        localBackupRecoveryPending = true;
-                        // Restore the last server-confirmed snapshots so the normal
-                        // three-way merge can safely replay only local changes after refresh.
-                        teamSyncBase = Array.isArray(parsed.teamSyncBase) ? wesmaDeepClone(parsed.teamSyncBase) : null;
-                        teamNameSyncBase = parsed.teamNameSyncBase && typeof parsed.teamNameSyncBase === 'object'
-                            ? wesmaDeepClone(parsed.teamNameSyncBase) : null;
                         teamNameOverrides = parsed.teamNameOverrides && typeof parsed.teamNameOverrides === 'object'
                             ? parsed.teamNameOverrides
                             : Object.fromEntries(parsed.teams.map(team => [String(team.id), team.name]));
@@ -2712,58 +2698,6 @@
             return [];
         }
 
-        function mergeRecoveredLocalTeamSnapshot(remoteTeams, localTeams, activeEpoch) {
-            const result = wesmaDeepClone(Array.isArray(remoteTeams) ? remoteTeams : []);
-            const localById = new Map((Array.isArray(localTeams) ? localTeams : []).map(team => [String(team.id), team]));
-            const epoch = normalizeHistoryTimestamp(activeEpoch);
-            const signature = item => {
-                if (item && item.matchId) return `match:${String(item.matchId)}`;
-                return JSON.stringify(item);
-            };
-            result.forEach(remoteTeam => {
-                const localTeam = localById.get(String(remoteTeam.id));
-                if (!localTeam) return;
-                const remoteEpoch = normalizeHistoryTimestamp(remoteTeam.sessionId);
-                const localEpoch = normalizeHistoryTimestamp(localTeam.sessionId);
-                // Never replay a backup from a different/older tournament session.
-                if (epoch && localEpoch && localEpoch !== epoch) return;
-                if (remoteEpoch && localEpoch && remoteEpoch !== localEpoch) return;
-                const remoteLogs = Array.isArray(remoteTeam.matchHistoryLog) ? remoteTeam.matchHistoryLog : [];
-                const localLogs = Array.isArray(localTeam.matchHistoryLog) ? localTeam.matchHistoryLog : [];
-                const bySignature = new Map();
-                [...remoteLogs, ...localLogs].forEach(log => bySignature.set(signature(log), log));
-                remoteTeam.matchHistoryLog = dedupeMatchHistoryLogs([...bySignature.values()]);
-                const remoteDetails = Array.isArray(remoteTeam.defeatedDetails) ? remoteTeam.defeatedDetails : [];
-                const localDetails = Array.isArray(localTeam.defeatedDetails) ? localTeam.defeatedDetails : [];
-                const detailMap = new Map();
-                [...remoteDetails, ...localDetails].forEach(detail => detailMap.set(signature(detail), detail));
-                remoteTeam.defeatedDetails = [...detailMap.values()];
-                // Retain the highest counters while the merged log provides exact
-                // current-session counts whenever it contains match records.
-                const sessionLogs = remoteTeam.matchHistoryLog.filter(log => {
-                    if (!log || !['WIN','LOSS'].includes(String(log.result || '').toUpperCase())) return false;
-                    const logEpoch = normalizeHistoryTimestamp(log.sessionId);
-                    const logTime = normalizeHistoryTimestamp(log.timestamp);
-                    return epoch ? (logEpoch ? logEpoch === epoch : logTime >= epoch) : true;
-                });
-                if (sessionLogs.length) {
-                    remoteTeam.wins = sessionLogs.filter(log => String(log.result).toUpperCase() === 'WIN').length;
-                    remoteTeam.losses = sessionLogs.filter(log => String(log.result).toUpperCase() === 'LOSS').length;
-                    remoteTeam.played = remoteTeam.wins + remoteTeam.losses;
-                } else {
-                    remoteTeam.wins = Math.max(Number(remoteTeam.wins)||0, Number(localTeam.wins)||0);
-                    remoteTeam.losses = Math.max(Number(remoteTeam.losses)||0, Number(localTeam.losses)||0);
-                    remoteTeam.played = Math.max(Number(remoteTeam.played)||0, Number(localTeam.played)||0);
-                }
-                remoteTeam.totalTimeSpentMinutes = Math.max(Number(remoteTeam.totalTimeSpentMinutes)||0, Number(localTeam.totalTimeSpentMinutes)||0);
-                ['lastMatchTime','lastClickTime','clickOrder','matchInterval'].forEach(key => {
-                    remoteTeam[key] = Math.max(Number(remoteTeam[key])||0, Number(localTeam[key])||0);
-                });
-                if (localTeam.sessionId && !remoteTeam.sessionId) remoteTeam.sessionId = localTeam.sessionId;
-            });
-            return result;
-        }
-
         function hasRecoverableFirebaseData(data) {
             if (!data || typeof data !== "object") return false;
             const teamList = normalizeFirebaseTeamList(data.teams);
@@ -2847,18 +2781,11 @@
                         } else {
                             remoteTeamsSessionEpoch = "";
                         }
-                        const recoverLocalBackup = !teamSyncBase && localBackupRecoveryPending && localBackupRecoveryTeams &&
-                            localBackupRecoveryTimestamp > (Number(data.lastActionTimestamp) || 0) &&
-                            (!activeEpochNumber || !localBackupRecoveryTeams.some(t => t && t.sessionId && normalizeHistoryTimestamp(t.sessionId) !== activeEpochNumber));
                         const mergedIncomingTeams = teamSyncBase
                             ? mergeChangedTeamSnapshot(incomingTeams, teamSyncBase, wesmaDeepClone(teams))
-                            : (recoverLocalBackup
-                                ? mergeRecoveredLocalTeamSnapshot(incomingTeams, localBackupRecoveryTeams, activeEpochNumber || tournamentStartTimestamp)
-                                : wesmaDeepClone(incomingTeams));
+                            : wesmaDeepClone(incomingTeams);
                         teamSyncBase = wesmaDeepClone(incomingTeams);
                         teams = mergedIncomingTeams;
-                        localBackupRecoveryPending = false;
-                        localBackupRecoveryTeams = null;
 
                         const incomingNameOverrides = data.teamNameOverrides && typeof data.teamNameOverrides === 'object'
                             ? wesmaDeepClone(data.teamNameOverrides)
@@ -2874,8 +2801,7 @@
                         tournamentStartTimestamp = activeEpochNumber > 0
                             ? activeEpochNumber
                             : (data.tournamentStartTimestamp || null);
-                        lastActionTimestamp = (recoverLocalBackup
-                            ? localBackupRecoveryTimestamp : (data.lastActionTimestamp || null));
+                        lastActionTimestamp = data.lastActionTimestamp || null;
                         historyDeletedKeys = Array.isArray(data.historyDeletedKeys) ? data.historyDeletedKeys : historyDeletedKeys;
                         const firebaseHistory = dedupeHistoryRecords(data.tournamentHistory || []);
                         const localHistory = dedupeHistoryRecords(Array.isArray(tournamentHistory) ? tournamentHistory : []);
@@ -2920,8 +2846,7 @@
                         }
                         saveLocalBackup();
                         pushWesmaCinematicData();
-                        if (tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded) startLiveTimer();
-                        else refreshLiveTimerDisplay();
+                        refreshLiveTimerDisplay();
                         refreshScheduledStartUI();
                         checkScheduledMatchStart();
                     } else if (!hasRecoverableFirebaseData(data)) {
@@ -4215,27 +4140,11 @@
                     teams, teamNameOverrides, tournamentStartTimestamp, lastActionTimestamp,
                     tournamentHistory, historyDeletedKeys, globalClickSequence, isMatchEnded, isTournamentLocked,
                     lastActionSnapshot, lastActionDescription, undoHistoryStack, redoHistoryStack, sessionHistorySavedId, scheduledMatchStartAt,
-                    lastEndedChampionSnapshot,
-                    teamSyncBase: Array.isArray(teamSyncBase) ? wesmaDeepClone(teamSyncBase) : null,
-                    teamNameSyncBase: teamNameSyncBase && typeof teamNameSyncBase === 'object' ? wesmaDeepClone(teamNameSyncBase) : null,
-                    backupSavedAt: Date.now()
+                    lastEndedChampionSnapshot
                 };
                 localStorage.setItem('wesma_local_backup_v135', JSON.stringify(payload));
                 pushWesmaCinematicData();
             } catch(e) { console.warn("Local backup save error:", e); }
-        }
-
-        // Last-chance synchronous snapshot: accidental refresh, tab close or
-        // Android app switching must never discard the latest visible score state.
-        if (!window.__wesmaLifecycleBackupBound) {
-            window.__wesmaLifecycleBackupBound = true;
-            window.addEventListener("pagehide", () => { try { saveLocalBackup(); } catch(e) {} });
-            document.addEventListener("visibilitychange", () => {
-                if (document.visibilityState === "hidden") {
-                    try { saveLocalBackup(); } catch(e) {}
-                }
-            });
-            window.addEventListener("beforeunload", () => { try { saveLocalBackup(); } catch(e) {} });
         }
 
         function saveLastActionTimestampMonotonic(timestamp) {
@@ -4485,22 +4394,14 @@
                         return true;
                     }
 
-                    // Read only the three metadata child paths. The database rules may
-                    // intentionally deny reads at the root while permitting these child
-                    // records; a root read here would reject every score on those setups.
-                    // Never revive an ended/newer match: all three values must confirm
-                    // this exact active session before the guard/team migration is repaired.
-                    const [startSnapshot, endedSnapshot, lockedSnapshot] = await Promise.all([
-                        dbRef.child("tournamentStartTimestamp").once("value"),
-                        dbRef.child("isMatchEnded").once("value"),
-                        dbRef.child("isTournamentLocked").once("value")
-                    ]);
-                    const rootEpoch = normalizeHistoryTimestamp(startSnapshot.val());
-                    const remoteEnded = endedSnapshot.val() === true;
-                    const remoteLocked = lockedSnapshot.val() === true;
-                    if (rootEpoch !== targetNumber || remoteEnded || remoteLocked) {
-                        console.warn("Session sync blocked: Firebase child metadata does not confirm this exact LIVE session.", {
-                            target, rootEpoch, isMatchEnded: remoteEnded, isTournamentLocked: remoteLocked
+                    // Repair an inactive/missing guard only when root metadata confirms
+                    // this exact session is still LIVE. Never revive an ended/newer match.
+                    const rootSnapshot = await dbRef.once("value");
+                    const root = rootSnapshot.val() || {};
+                    const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
+                    if (rootEpoch !== targetNumber || root.isMatchEnded === true || root.isTournamentLocked === true) {
+                        console.warn("Session sync blocked: Firebase root does not confirm this exact LIVE session.", {
+                            target, rootEpoch, isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
                         });
                         return false;
                     }
@@ -8651,112 +8552,101 @@
         }
 
         async function resetTournamentStateForNewSession() {
-            // Prevent duplicate reset executions from rapid taps or overlapping prompts.
-            if (window.__wesmaResetInProgress) return false;
-            window.__wesmaResetInProgress = true;
-            const resetButton = document.querySelector('[onclick*="resetScores"]');
-            if (resetButton) { resetButton.disabled = true; resetButton.style.opacity = "0.6"; }
+            // Reset only the active session. Saved tournamentHistory is intentionally kept.
+            const preservedNames = { ...teamNameOverrides };
+            teams = JSON.parse(JSON.stringify(defaultTeams));
+            teamNameOverrides = {};
+            teams.forEach(team => {
+                const savedName = preservedNames[String(team.id)];
+                if (savedName) team.name = savedName;
+                teamNameOverrides[String(team.id)] = team.name;
+            });
+            const resetAt = Date.now();
+            const newSessionId = String(resetAt);
+            // Tag every fresh team with a session epoch. This prevents stale phones
+            // from merging old-session counters back after a reset.
+            teams.forEach(team => {
+                team.sessionId = newSessionId;
+                // Active session = completely clean. History is stored separately in
+                // tournamentHistory and is intentionally NOT touched here.
+                team.wins = 0;
+                team.losses = 0;
+                team.played = 0;
+                team.totalTimeSpentMinutes = 0;
+                team.defeatedDetails = [];
+                team.matchHistoryLog = [];
+                team.lastMatchTime = 0;
+                team.lastClickTime = 0;
+                team.clickOrder = 0;
+                team.matchInterval = 0;
+                team.lastMatchId = null;
+            });
+            // A reset must clear the active-session timestamp. Keeping resetAt here
+            // makes other devices mistake the reset state for a running match.
+            tournamentStartTimestamp = null;
+            lastActionTimestamp = resetAt;
+            globalClickSequence = 0;
+            isMatchEnded = false;
+            lastEndedChampionSnapshot = null;
+            isTournamentLocked = true;
+            isLocalStartGateVisible = true;
+            lastActionSnapshot = null;
+            lastActionDescription = "";
+            undoHistoryStack = [];
+            redoHistoryStack = [];
+            sessionHistorySavedId = null;
+            startGuardActive = false;
+            finishProcessing = false;
 
-            try {
-                const preservedNames = { ...teamNameOverrides };
-                const resetAt = Date.now();
-                const newSessionId = String(resetAt);
-                teams = JSON.parse(JSON.stringify(defaultTeams));
-                teamNameOverrides = {};
-                teams.forEach(team => {
-                    const savedName = preservedNames[String(team.id)];
-                    if (savedName) team.name = savedName;
-                    teamNameOverrides[String(team.id)] = team.name;
-                    team.sessionId = newSessionId;
-                    team.wins = 0;
-                    team.losses = 0;
-                    team.played = 0;
-                    team.totalTimeSpentMinutes = 0;
-                    team.defeatedDetails = [];
-                    team.matchHistoryLog = [];
-                    team.lastMatchTime = 0;
-                    team.lastClickTime = 0;
-                    team.clickOrder = 0;
-                    team.matchInterval = 0;
-                    team.lastMatchId = null;
-                });
+            // Paint the cleared state immediately, then wait for the shared Firebase write.
+            saveLocalBackup();
+            updateMatchStatusBadge();
+            updateMainTopLastDefeatedBar();
+            render();
+            applyTouchLockState();
+            updateStartButtonState();
 
-                tournamentStartTimestamp = null;
-                lastActionTimestamp = resetAt;
-                globalClickSequence = 0;
-                isMatchEnded = false;
-                lastEndedChampionSnapshot = null;
-                isTournamentLocked = true;
-                isLocalStartGateVisible = true;
-                lastActionSnapshot = null;
-                lastActionDescription = "";
-                undoHistoryStack = [];
-                redoHistoryStack = [];
-                sessionHistorySavedId = null;
-                startGuardActive = false;
-                finishProcessing = false;
-                scheduledMatchStartAt = null;
-
-                // Persist locally BEFORE any network operation, so refresh/offline
-                // cannot bring back a half-reset or stale screen.
-                saveLocalBackup();
-                updateMatchStatusBadge();
-                updateMainTopLastDefeatedBar();
-                render();
-                applyTouchLockState();
-                updateStartButtonState();
-
-                let firebaseSaved = !dbRef;
-                if (dbRef) {
-                    try {
-                        // Drain earlier score writes before publishing the reset.
-                        await firebaseWriteQueue.catch(() => false);
-                        const resetGuard = { active: false, startedAt: null, resetAt, sessionId: newSessionId };
-
-                        // Do not transact at the database root: the deployed rules deny
-                        // root writes. Publish the reset through the same child paths
-                        // used by normal saves, then update the session guard last.
-                        const updates = {
-                            teams: wesmaDeepClone(teams),
-                            teamNameOverrides: { ...teamNameOverrides },
-                            tournamentStartTimestamp: null,
-                            lastActionTimestamp: resetAt,
-                            globalClickSequence: 0,
-                            isMatchEnded: false,
-                            isTournamentLocked: true,
-                            lastEndedChampionSnapshot: null,
-                            lastActionSnapshot: null,
-                            lastActionDescription: "",
-                            undoHistoryStack: [],
-                            redoHistoryStack: [],
-                            sessionHistorySavedId: null,
-                            scheduledMatchStartAt: null
-                        };
-                        for (const [key, value] of Object.entries(updates)) {
-                            await dbRef.child(key).set(value);
-                        }
-                        await dbRef.child("sessionStartGuard").set(resetGuard);
-
-                        teamSyncBase = wesmaDeepClone(teams);
-                        teamNameSyncBase = { ...teamNameOverrides };
-                        firebaseSaved = true;
-                        saveLocalBackup();
-                    } catch (resetError) {
-                        console.error("Child-path reset sync failed:", resetError);
-                        firebaseSaved = false;
+            const resetGuard = { active: false, startedAt: null, resetAt, sessionId: newSessionId };
+            let firebaseSaved = true;
+            if (dbRef) {
+                try {
+                    // Finish earlier queued writes first, then atomically publish the
+                    // fresh teams and reset metadata while preserving saved History.
+                    await firebaseWriteQueue.catch(() => false);
+                    const resetResult = await runFirebaseTransaction(dbRef, current => ({
+                        ...(current && typeof current === "object" ? current : {}),
+                        teams: wesmaDeepClone(teams),
+                        teamNameOverrides: { ...teamNameOverrides },
+                        tournamentStartTimestamp: null,
+                        lastActionTimestamp: resetAt,
+                        globalClickSequence: 0,
+                        isMatchEnded: false,
+                        isTournamentLocked: true,
+                        lastEndedChampionSnapshot: null,
+                        lastActionSnapshot: null,
+                        lastActionDescription: "",
+                        undoHistoryStack: [],
+                        redoHistoryStack: [],
+                        sessionHistorySavedId: null,
+                        scheduledMatchStartAt: null,
+                        sessionStartGuard: resetGuard
+                    }));
+                    firebaseSaved = !!resetResult.committed;
+                    if (firebaseSaved && Array.isArray(resetResult.value && resetResult.value.teams)) {
+                        teamSyncBase = wesmaDeepClone(resetResult.value.teams);
+                        teamNameSyncBase = wesmaDeepClone(resetResult.value.teamNameOverrides || teamNameOverrides);
                     }
+                } catch (resetError) {
+                    console.error("Atomic new-session reset failed:", resetError);
+                    firebaseSaved = false;
                 }
-
-                if (!firebaseSaved) {
-                    showToast("⚠️ Reset ഈ ഫോണിൽ സേവ് ചെയ്തു. Firebase sync പരാജയപ്പെട്ടു; കണക്ഷൻ ശരിയാക്കി വീണ്ടും ശ്രമിക്കുക.");
-                    return false;
-                }
-                showToast("ടൂർണമെന്റ് വിജയകരമായി റീസെറ്റ് ചെയ്തു. പഴയ History സുരക്ഷിതമാണ്. START അമർത്തുക.");
-                return true;
-            } finally {
-                window.__wesmaResetInProgress = false;
-                if (resetButton) { resetButton.disabled = false; resetButton.style.opacity = ""; }
             }
+            if (dbRef && !firebaseSaved) {
+                showToast("⚠️ Reset ഈ ഫോണിൽ മാത്രം നടന്നു; Firebase sync സ്ഥിരീകരിച്ചിട്ടില്ല. കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.");
+                return false;
+            }
+            showToast("ടൂർണമെന്റ് റീസെറ്റ് ചെയ്തു! പഴയ History സുരക്ഷിതമാണ്. START അമർത്തുക.");
+            return true;
         }
 
         function applyAutoResetSnapshot(data) {
@@ -8943,7 +8833,7 @@
         }
 
         async function resetScores() {
-            if (window.__wesmaResetInProgress) return;
+            finishProcessing = false;
             triggerHapticFeedback([40]);
             const inputPin = prompt("ടൂർണമെന്റ് റീസെറ്റ് ചെയ്യുന്നതിന് Admin PIN (1234) നൽകുക / Enter PIN:");
             if (inputPin !== ADMIN_PIN) {
@@ -8951,8 +8841,8 @@
                 return;
             }
             if (window.confirm("നിലവിലെ സെഷന്റെ സ്കോറുകൾ മാത്രം റീസെറ്റ് ചെയ്യണോ? പഴയ History ഡിലീറ്റ് ചെയ്യില്ല.")) {
-                const completed = await resetTournamentStateForNewSession();
-                if (completed) closeFinishMatchModal();
+                await resetTournamentStateForNewSession();
+                closeFinishMatchModal();
             }
         }
 
