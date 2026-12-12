@@ -4147,6 +4147,19 @@
             } catch(e) { console.warn("Local backup save error:", e); }
         }
 
+        // Last-chance synchronous snapshot: accidental refresh, tab close or
+        // Android app switching must never discard the latest visible score state.
+        if (!window.__wesmaLifecycleBackupBound) {
+            window.__wesmaLifecycleBackupBound = true;
+            window.addEventListener("pagehide", () => { try { saveLocalBackup(); } catch(e) {} });
+            document.addEventListener("visibilitychange", () => {
+                if (document.visibilityState === "hidden") {
+                    try { saveLocalBackup(); } catch(e) {}
+                }
+            });
+            window.addEventListener("beforeunload", () => { try { saveLocalBackup(); } catch(e) {} });
+        }
+
         function saveLastActionTimestampMonotonic(timestamp) {
             const proposed = Number(timestamp) || 0;
             if (!dbRef || !proposed) return Promise.resolve(false);
@@ -8552,101 +8565,112 @@
         }
 
         async function resetTournamentStateForNewSession() {
-            // Reset only the active session. Saved tournamentHistory is intentionally kept.
-            const preservedNames = { ...teamNameOverrides };
-            teams = JSON.parse(JSON.stringify(defaultTeams));
-            teamNameOverrides = {};
-            teams.forEach(team => {
-                const savedName = preservedNames[String(team.id)];
-                if (savedName) team.name = savedName;
-                teamNameOverrides[String(team.id)] = team.name;
-            });
-            const resetAt = Date.now();
-            const newSessionId = String(resetAt);
-            // Tag every fresh team with a session epoch. This prevents stale phones
-            // from merging old-session counters back after a reset.
-            teams.forEach(team => {
-                team.sessionId = newSessionId;
-                // Active session = completely clean. History is stored separately in
-                // tournamentHistory and is intentionally NOT touched here.
-                team.wins = 0;
-                team.losses = 0;
-                team.played = 0;
-                team.totalTimeSpentMinutes = 0;
-                team.defeatedDetails = [];
-                team.matchHistoryLog = [];
-                team.lastMatchTime = 0;
-                team.lastClickTime = 0;
-                team.clickOrder = 0;
-                team.matchInterval = 0;
-                team.lastMatchId = null;
-            });
-            // A reset must clear the active-session timestamp. Keeping resetAt here
-            // makes other devices mistake the reset state for a running match.
-            tournamentStartTimestamp = null;
-            lastActionTimestamp = resetAt;
-            globalClickSequence = 0;
-            isMatchEnded = false;
-            lastEndedChampionSnapshot = null;
-            isTournamentLocked = true;
-            isLocalStartGateVisible = true;
-            lastActionSnapshot = null;
-            lastActionDescription = "";
-            undoHistoryStack = [];
-            redoHistoryStack = [];
-            sessionHistorySavedId = null;
-            startGuardActive = false;
-            finishProcessing = false;
+            // Prevent duplicate reset executions from rapid taps or overlapping prompts.
+            if (window.__wesmaResetInProgress) return false;
+            window.__wesmaResetInProgress = true;
+            const resetButton = document.querySelector('[onclick*="resetScores"]');
+            if (resetButton) { resetButton.disabled = true; resetButton.style.opacity = "0.6"; }
 
-            // Paint the cleared state immediately, then wait for the shared Firebase write.
-            saveLocalBackup();
-            updateMatchStatusBadge();
-            updateMainTopLastDefeatedBar();
-            render();
-            applyTouchLockState();
-            updateStartButtonState();
+            try {
+                const preservedNames = { ...teamNameOverrides };
+                const resetAt = Date.now();
+                const newSessionId = String(resetAt);
+                teams = JSON.parse(JSON.stringify(defaultTeams));
+                teamNameOverrides = {};
+                teams.forEach(team => {
+                    const savedName = preservedNames[String(team.id)];
+                    if (savedName) team.name = savedName;
+                    teamNameOverrides[String(team.id)] = team.name;
+                    team.sessionId = newSessionId;
+                    team.wins = 0;
+                    team.losses = 0;
+                    team.played = 0;
+                    team.totalTimeSpentMinutes = 0;
+                    team.defeatedDetails = [];
+                    team.matchHistoryLog = [];
+                    team.lastMatchTime = 0;
+                    team.lastClickTime = 0;
+                    team.clickOrder = 0;
+                    team.matchInterval = 0;
+                    team.lastMatchId = null;
+                });
 
-            const resetGuard = { active: false, startedAt: null, resetAt, sessionId: newSessionId };
-            let firebaseSaved = true;
-            if (dbRef) {
-                try {
-                    // Finish earlier queued writes first, then atomically publish the
-                    // fresh teams and reset metadata while preserving saved History.
-                    await firebaseWriteQueue.catch(() => false);
-                    const resetResult = await runFirebaseTransaction(dbRef, current => ({
-                        ...(current && typeof current === "object" ? current : {}),
-                        teams: wesmaDeepClone(teams),
-                        teamNameOverrides: { ...teamNameOverrides },
-                        tournamentStartTimestamp: null,
-                        lastActionTimestamp: resetAt,
-                        globalClickSequence: 0,
-                        isMatchEnded: false,
-                        isTournamentLocked: true,
-                        lastEndedChampionSnapshot: null,
-                        lastActionSnapshot: null,
-                        lastActionDescription: "",
-                        undoHistoryStack: [],
-                        redoHistoryStack: [],
-                        sessionHistorySavedId: null,
-                        scheduledMatchStartAt: null,
-                        sessionStartGuard: resetGuard
-                    }));
-                    firebaseSaved = !!resetResult.committed;
-                    if (firebaseSaved && Array.isArray(resetResult.value && resetResult.value.teams)) {
-                        teamSyncBase = wesmaDeepClone(resetResult.value.teams);
-                        teamNameSyncBase = wesmaDeepClone(resetResult.value.teamNameOverrides || teamNameOverrides);
+                tournamentStartTimestamp = null;
+                lastActionTimestamp = resetAt;
+                globalClickSequence = 0;
+                isMatchEnded = false;
+                lastEndedChampionSnapshot = null;
+                isTournamentLocked = true;
+                isLocalStartGateVisible = true;
+                lastActionSnapshot = null;
+                lastActionDescription = "";
+                undoHistoryStack = [];
+                redoHistoryStack = [];
+                sessionHistorySavedId = null;
+                startGuardActive = false;
+                finishProcessing = false;
+                scheduledMatchStartAt = null;
+
+                // Persist locally BEFORE any network operation, so refresh/offline
+                // cannot bring back a half-reset or stale screen.
+                saveLocalBackup();
+                updateMatchStatusBadge();
+                updateMainTopLastDefeatedBar();
+                render();
+                applyTouchLockState();
+                updateStartButtonState();
+
+                let firebaseSaved = !dbRef;
+                if (dbRef) {
+                    try {
+                        // Drain earlier score writes before publishing the reset.
+                        await firebaseWriteQueue.catch(() => false);
+                        const resetGuard = { active: false, startedAt: null, resetAt, sessionId: newSessionId };
+
+                        // Do not transact at the database root: the deployed rules deny
+                        // root writes. Publish the reset through the same child paths
+                        // used by normal saves, then update the session guard last.
+                        const updates = {
+                            teams: wesmaDeepClone(teams),
+                            teamNameOverrides: { ...teamNameOverrides },
+                            tournamentStartTimestamp: null,
+                            lastActionTimestamp: resetAt,
+                            globalClickSequence: 0,
+                            isMatchEnded: false,
+                            isTournamentLocked: true,
+                            lastEndedChampionSnapshot: null,
+                            lastActionSnapshot: null,
+                            lastActionDescription: "",
+                            undoHistoryStack: [],
+                            redoHistoryStack: [],
+                            sessionHistorySavedId: null,
+                            scheduledMatchStartAt: null
+                        };
+                        for (const [key, value] of Object.entries(updates)) {
+                            await dbRef.child(key).set(value);
+                        }
+                        await dbRef.child("sessionStartGuard").set(resetGuard);
+
+                        teamSyncBase = wesmaDeepClone(teams);
+                        teamNameSyncBase = { ...teamNameOverrides };
+                        firebaseSaved = true;
+                        saveLocalBackup();
+                    } catch (resetError) {
+                        console.error("Child-path reset sync failed:", resetError);
+                        firebaseSaved = false;
                     }
-                } catch (resetError) {
-                    console.error("Atomic new-session reset failed:", resetError);
-                    firebaseSaved = false;
                 }
+
+                if (!firebaseSaved) {
+                    showToast("⚠️ Reset ഈ ഫോണിൽ സേവ് ചെയ്തു. Firebase sync പരാജയപ്പെട്ടു; കണക്ഷൻ ശരിയാക്കി വീണ്ടും ശ്രമിക്കുക.");
+                    return false;
+                }
+                showToast("ടൂർണമെന്റ് വിജയകരമായി റീസെറ്റ് ചെയ്തു. പഴയ History സുരക്ഷിതമാണ്. START അമർത്തുക.");
+                return true;
+            } finally {
+                window.__wesmaResetInProgress = false;
+                if (resetButton) { resetButton.disabled = false; resetButton.style.opacity = ""; }
             }
-            if (dbRef && !firebaseSaved) {
-                showToast("⚠️ Reset ഈ ഫോണിൽ മാത്രം നടന്നു; Firebase sync സ്ഥിരീകരിച്ചിട്ടില്ല. കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.");
-                return false;
-            }
-            showToast("ടൂർണമെന്റ് റീസെറ്റ് ചെയ്തു! പഴയ History സുരക്ഷിതമാണ്. START അമർത്തുക.");
-            return true;
         }
 
         function applyAutoResetSnapshot(data) {
@@ -8833,7 +8857,7 @@
         }
 
         async function resetScores() {
-            finishProcessing = false;
+            if (window.__wesmaResetInProgress) return;
             triggerHapticFeedback([40]);
             const inputPin = prompt("ടൂർണമെന്റ് റീസെറ്റ് ചെയ്യുന്നതിന് Admin PIN (1234) നൽകുക / Enter PIN:");
             if (inputPin !== ADMIN_PIN) {
@@ -8841,8 +8865,8 @@
                 return;
             }
             if (window.confirm("നിലവിലെ സെഷന്റെ സ്കോറുകൾ മാത്രം റീസെറ്റ് ചെയ്യണോ? പഴയ History ഡിലീറ്റ് ചെയ്യില്ല.")) {
-                await resetTournamentStateForNewSession();
-                closeFinishMatchModal();
+                const completed = await resetTournamentStateForNewSession();
+                if (completed) closeFinishMatchModal();
             }
         }
 
