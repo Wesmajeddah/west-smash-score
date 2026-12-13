@@ -2772,7 +2772,7 @@
                             // Mark already-correct Firebase team nodes as synced. If the
                             // remote node is stale, the score path performs one guarded
                             // migration before committing the first score.
-                            remoteTeamsSessionEpoch = data.teams.every(team =>
+                            remoteTeamsSessionEpoch = normalizedRemoteTeams.every(team =>
                                 team && normalizeHistoryTimestamp(team.sessionId) === activeEpochNumber
                             ) ? loadedSessionEpoch : "";
                         } else if (loadedSessionEpoch) {
@@ -4383,8 +4383,8 @@
                     // Read the server's team records first. If they are already tagged
                     // to this exact session, no guard migration is necessary.
                     const initialTeamsSnapshot = await dbRef.child("teams").once("value");
-                    const initialTeams = initialTeamsSnapshot.val();
-                    if (!Array.isArray(initialTeams) || !initialTeams.length) return false;
+                    const initialTeams = normalizeFirebaseTeamList(initialTeamsSnapshot.val());
+                    if (!initialTeams.length) return false;
                     const initialEpochs = initialTeams.map(team =>
                         normalizeHistoryTimestamp(team && team.sessionId)
                     );
@@ -4437,12 +4437,13 @@
                     }
 
                     const migration = await runFirebaseTransaction(dbRef.child("teams"), current => {
-                        if (!Array.isArray(current) || !current.length) return;
-                        const currentEpochs = current.map(team => normalizeHistoryTimestamp(team && team.sessionId));
+                        const normalizedCurrent = normalizeFirebaseTeamList(current);
+                        if (!normalizedCurrent.length) return;
+                        const currentEpochs = normalizedCurrent.map(team => normalizeHistoryTimestamp(team && team.sessionId));
                         // Never let a stale device overwrite a newer session epoch.
                         if (currentEpochs.some(epoch => epoch > targetNumber)) return;
-                        if (currentEpochs.every(epoch => epoch === targetNumber)) return current;
-                        return current.map(team => team ? { ...team, sessionId: target } : team);
+                        if (currentEpochs.every(epoch => epoch === targetNumber)) return normalizedCurrent;
+                        return normalizedCurrent.map(team => team ? { ...team, sessionId: target } : team);
                     });
                     if (!migration.committed || !Array.isArray(migration.value)) return false;
                     const allMatched = migration.value.every(team =>
@@ -4496,7 +4497,7 @@
                     const localTeamsForWrite = wesmaDeepClone(teams);
                     const localNamesForWrite = { ...teamNameOverrides };
                     const teamResult = await runFirebaseTransaction(dbRef.child("teams"), current =>
-                        mergeChangedTeamSnapshot(current, baseTeamsForWrite, localTeamsForWrite));
+                        mergeChangedTeamSnapshot(normalizeFirebaseTeamList(current), baseTeamsForWrite, localTeamsForWrite));
                     if (!teamResult.committed || !Array.isArray(teamResult.value)) {
                         throw new Error("Firebase teams transaction was not committed");
                     }
@@ -6552,28 +6553,9 @@
                 `;
             });
 
-            // A deterministic match/player-specific line: it changes with the podium/session,
-            // while remaining stable if End Match is rendered again on the same device.
-            const quoteWinners = firstPlaceTeams.map(t => String(t.name || "").trim()).filter(Boolean);
-            const quotePool = [
-                "turned pressure into points and points into pride.",
-                "proved that every rally can become a turning point.",
-                "kept the focus sharp when the match demanded courage.",
-                "made consistency look stronger than luck.",
-                "built this result one disciplined rally at a time.",
-                "showed that calm decisions can create big victories.",
-                "earned the spotlight through effort, focus and teamwork.",
-                "made every point count when it mattered most."
-            ];
-            const quoteSeed = `${activeSessionId}|${quoteWinners.join("|")}|${firstWins}|${secondWins}`;
-            let quoteHash = 0;
-            for (let qi = 0; qi < quoteSeed.length; qi++) quoteHash = ((quoteHash * 31) + quoteSeed.charCodeAt(qi)) >>> 0;
-            const matchQuote = quoteWinners.length
-                ? `${escapeHtml(quoteWinners[0])} ${quotePool[quoteHash % quotePool.length]}`
-                : `WESMA players ${quotePool[quoteHash % quotePool.length]}`;
-
             container.innerHTML = `
-                <div class="dance-stage-container my-1 wesma-quote-banner" role="note" aria-label="Match-specific motivational quote"><div class="wesma-quote-mark">“</div><div class="wesma-quote-text">${matchQuote}</div><div class="wesma-quote-credit">WESMA · ONE COURT. ONE LEGACY.</div></div>
+                <!-- Animated badminton rally: cinematic court image with a moving shuttlecock. -->
+                <div class="dance-stage-container my-1 wesma-quote-banner" role="note" aria-label="Motivational quote"><div class="wesma-quote-mark">“</div><div class="wesma-quote-text">GREATNESS IS BUILT ONE POINT AT A TIME.</div><div class="wesma-quote-credit">WESMA · ONE COURT. ONE LEGACY.</div></div>
 
                 <!-- Prominent Champions Box -->
                 <div class="wesma-champions-box border-2 rounded-2xl p-3 sm:p-4 shadow-md text-center space-y-1.5 relative overflow-hidden">
@@ -6646,6 +6628,15 @@
                         </table>
                     </div>
                 </div>
+                <details id="wesma-cinematic-collapsible" class="mt-3 rounded-xl border border-amber-300/70 bg-slate-950 text-white shadow-lg overflow-hidden">
+                    <summary class="cursor-pointer list-none px-3 py-3 flex items-center justify-between gap-2 select-none">
+                        <span class="flex items-center gap-2 min-w-0"><span class="text-amber-300">✦</span><span class="text-[10px] sm:text-xs font-black tracking-[.16em] text-amber-100">WESMA CINEMATIC FILM</span></span>
+                        <span class="text-[9px] font-bold text-slate-300 shrink-0">TAP TO OPEN <span aria-hidden="true">⌄</span></span>
+                    </summary>
+                    <div id="wesma-cinematic-embed-host" class="border-t border-amber-300/30 bg-black min-h-[180px]">
+                        <div class="p-4 text-center text-[10px] text-slate-300">Open this box to load the six-scene WESMA cinematic film.</div>
+                    </div>
+                </details>
             `;
 
             // Film-only snapshot. The source scoring/history objects are read-only here.
@@ -6654,6 +6645,16 @@
             };
             saveHistorySpecialSnapshots(activeSessionId);
             modal.classList.remove("hidden");
+            const cinematicDetails = document.getElementById("wesma-cinematic-collapsible");
+            if (cinematicDetails) {
+                cinematicDetails.addEventListener("toggle", function onCinematicToggle() {
+                    if (cinematicDetails.open) {
+                        initWesmaCinematicEmbed(activeSessionId);
+                        cinematicDetails.removeEventListener("toggle", onCinematicToggle);
+                    }
+                });
+                if (cinematicDetails.open) initWesmaCinematicEmbed(activeSessionId);
+            }
             finishProcessing = false;
             updateMainTopLastDefeatedBar();
             updateMatchStatusBadge();
@@ -7425,7 +7426,7 @@
                     }
                 }
                 const result = await runFirebaseTransaction(dbRef.child("teams"), current => {
-                    const remoteTeams = Array.isArray(current) ? wesmaDeepClone(current) : [];
+                    const remoteTeams = normalizeFirebaseTeamList(current);
                     if (!remoteTeams.length || !remoteTeams.every(t => t && normalizeHistoryTimestamp(t.sessionId) === sessionNumber)) {
                         blockReason = "Firebase session mismatch. Refresh all devices before correcting a score.";
                         return;
@@ -7841,7 +7842,7 @@
                 let remoteUndoSnapshot = null;
                 let committedSequence = Math.max(0, Number(globalClickSequence) || 0);
                 const result = await runFirebaseTransaction(dbRef.child("teams"), currentTeams => {
-                    const remoteTeams = Array.isArray(currentTeams) ? wesmaDeepClone(currentTeams) : [];
+                    const remoteTeams = normalizeFirebaseTeamList(currentTeams);
 
                     // The teams node is the authoritative session fence for score commits.
                     // Unlike a root transaction, this does not download/rewrite tournament
