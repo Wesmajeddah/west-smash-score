@@ -1795,6 +1795,8 @@
         // Wait for Firebase's first authoritative snapshot before allowing writes.
         let firebaseInitialSnapshotReady = false;
         let firebaseInitialSnapshotResolve = null;
+        let firebaseSnapshotRetryTimer = null;
+        let firebaseSnapshotRetryAttempt = 0;
         const firebaseInitialSnapshotPromise = new Promise(resolve => {
             firebaseInitialSnapshotResolve = resolve;
         });
@@ -2725,6 +2727,20 @@
             }
         }
 
+        function scheduleFirebaseSnapshotRetry() {
+            if (!dbRef || firebaseInitialSnapshotReady || firebaseSnapshotRetryTimer) return;
+            const delay = Math.min(30000, 2000 * Math.pow(2, Math.min(firebaseSnapshotRetryAttempt, 4)));
+            firebaseSnapshotRetryAttempt += 1;
+            firebaseSnapshotRetryTimer = setTimeout(() => {
+                firebaseSnapshotRetryTimer = null;
+                if (!dbRef || firebaseInitialSnapshotReady) return;
+                // Firebase cancels a value listener after its cancellation callback.
+                // Reattach the root listener without touching any stored data.
+                dbRef.off('value');
+                initData();
+            }, delay);
+        }
+
         function initData() {
             refreshVisibleDateLabels();
 
@@ -2747,6 +2763,7 @@
                 try {
                     firebase.database().ref(".info/connected").on("value", (snapshot) => {
                         isFirebaseConnected = snapshot.val() === true;
+                        if (isFirebaseConnected && !firebaseInitialSnapshotReady) scheduleFirebaseSnapshotRetry();
                     });
                     firebase.database().ref(".info/serverTimeOffset").on("value", snapshot => {
                         const offset = Number(snapshot.val());
@@ -2756,6 +2773,11 @@
                     console.warn("Firebase connection state listener unavailable:", connectionStateError);
                 }
                 dbRef.on('value', (snapshot) => {
+                    // Any delivered snapshot means the listener is alive. Stop a
+                    // pending reconnect timer even when the stored shape needs manual
+                    // recovery; the live listener will observe a later valid update.
+                    firebaseSnapshotRetryAttempt = 0;
+                    if (firebaseSnapshotRetryTimer) { clearTimeout(firebaseSnapshotRetryTimer); firebaseSnapshotRetryTimer = null; }
                     const data = snapshot.val();
                     if (historyPreviewLiveState) {
                         window.historyPreviewPendingRemoteData = data || null;
@@ -2864,6 +2886,8 @@
                         // The initial Firebase state is now loaded and safe to use as
                         // the merge base for subsequent writes from this device.
                         markFirebaseInitialSnapshotReady();
+                        firebaseSnapshotRetryAttempt = 0;
+                        if (firebaseSnapshotRetryTimer) { clearTimeout(firebaseSnapshotRetryTimer); firebaseSnapshotRetryTimer = null; }
                         saveLocalBackup();
                         pushWesmaCinematicData();
                         refreshLiveTimerDisplay();
@@ -2874,12 +2898,18 @@
                         // History/session root merely because the team list could not be parsed.
                         const localSeedTeams = wesmaDeepClone(teams);
                         dbRef.child("teams").transaction(current => {
-                            if (Array.isArray(current) && current.length > 0) return;
+                            const existingTeams = normalizeFirebaseTeamList(current);
+                            if (existingTeams.length > 0) return;
+                            const isTrulyEmpty = current == null ||
+                                (Array.isArray(current) && current.length === 0) ||
+                                (typeof current === "object" && !Array.isArray(current) && Object.keys(current).length === 0);
+                            if (!isTrulyEmpty) return;
                             return localSeedTeams;
                         }, (seedError, committed, seedSnapshot) => {
                             if (seedError) {
                                 console.error("Firebase initial team sync failed:", seedError);
-                                showToast("⚠️ Live Sync failed: Firebase read/write permission പരിശോധിക്കുക.");
+                                showToast("⚠️ Live Sync failed: Firebase read/write permission പരിശോധിക്കുക. വീണ്ടും ശ്രമിക്കുന്നു…");
+                                scheduleFirebaseSnapshotRetry();
                                 return;
                             }
                             const seededTeams = normalizeFirebaseTeamList(seedSnapshot && seedSnapshot.val());
@@ -2887,6 +2917,8 @@
                                 teams = wesmaDeepClone(seededTeams);
                                 teamSyncBase = wesmaDeepClone(seededTeams);
                                 markFirebaseInitialSnapshotReady();
+                                firebaseSnapshotRetryAttempt = 0;
+                                if (firebaseSnapshotRetryTimer) { clearTimeout(firebaseSnapshotRetryTimer); firebaseSnapshotRetryTimer = null; }
                                 saveLocalBackup();
                                 render();
                             }
@@ -2908,8 +2940,9 @@
                 }, (error) => {
                     console.error("Firebase read error:", error);
                     const code = error && error.code ? error.code : "unknown";
-                    showToast("⚠️ Live Sync read error: " + code + ". Firebase Database Rules / connection പരിശോധിക്കുക.");
+                    showToast("⚠️ Live Sync read error: " + code + ". Firebase Database Rules / connection പരിശോധിക്കുക. വീണ്ടും ശ്രമിക്കുന്നു…");
                     render();
+                    scheduleFirebaseSnapshotRetry();
                 });
             }
 
@@ -4197,9 +4230,12 @@
         }
 
         function mergeChangedTeamSnapshot(remoteTeams, baseTeams, localTeams) {
-            const remote = Array.isArray(remoteTeams) ? wesmaDeepClone(remoteTeams) : [];
-            const base = Array.isArray(baseTeams) ? baseTeams : [];
-            const local = Array.isArray(localTeams) ? localTeams : [];
+            // Realtime Database can deserialize a sparse numeric team array as an
+            // object. Never interpret that valid stored data as an empty team list:
+            // doing so lets a subsequent transaction replace the remote roster.
+            const remote = wesmaDeepClone(normalizeFirebaseTeamList(remoteTeams));
+            const base = normalizeFirebaseTeamList(baseTeams);
+            const local = normalizeFirebaseTeamList(localTeams);
             const remoteById = new Map(remote.map(team => [String(team.id), team]));
             const baseById = new Map(base.map(team => [String(team.id), team]));
             const additiveFields = new Set(['wins', 'losses', 'totalTimeSpentMinutes']);
@@ -4311,9 +4347,22 @@
                         // logical identity is matchId, not the full JSON object: the
                         // same match can be re-serialized with a different timestamp or
                         // metadata during a Firebase listener/transaction cycle.
-                        remoteTeam[key] = key === 'matchHistoryLog'
-                            ? dedupeMatchHistoryLogs(combined)
-                            : combined;
+                        if (key === 'matchHistoryLog') {
+                            remoteTeam[key] = dedupeMatchHistoryLogs(combined);
+                        } else {
+                            // Defeated details are one-per-match records. Match by
+                            // matchId so a concurrent device's copy cannot duplicate
+                            // the same Last Defeated entry after a refresh/rebase.
+                            const byMatch = new Map();
+                            const legacy = [];
+                            combined.forEach(item => {
+                                if (!item) return;
+                                const matchId = String(item.matchId || '').trim();
+                                if (matchId) byMatch.set(matchId, item);
+                                else if (!legacy.some(existing => JSON.stringify(existing) === JSON.stringify(item))) legacy.push(item);
+                            });
+                            remoteTeam[key] = [...byMatch.values(), ...legacy];
+                        }
                     } else if (key === 'played') {
                         // Derived field; recompute after all additive W/L deltas are merged.
                         return;
@@ -4404,8 +4453,8 @@
                     // Read the server's team records first. If they are already tagged
                     // to this exact session, no guard migration is necessary.
                     const initialTeamsSnapshot = await dbRef.child("teams").once("value");
-                    const initialTeams = initialTeamsSnapshot.val();
-                    if (!Array.isArray(initialTeams) || !initialTeams.length) return false;
+                    const initialTeams = normalizeFirebaseTeamList(initialTeamsSnapshot.val());
+                    if (!initialTeams.length) return false;
                     const initialEpochs = initialTeams.map(team =>
                         normalizeHistoryTimestamp(team && team.sessionId)
                     );
@@ -4458,22 +4507,24 @@
                     }
 
                     const migration = await runFirebaseTransaction(dbRef.child("teams"), current => {
-                        if (!Array.isArray(current) || !current.length) return;
-                        const currentEpochs = current.map(team => normalizeHistoryTimestamp(team && team.sessionId));
+                        const normalized = normalizeFirebaseTeamList(current);
+                        if (!normalized.length) return;
+                        const currentEpochs = normalized.map(team => normalizeHistoryTimestamp(team && team.sessionId));
                         // Never let a stale device overwrite a newer session epoch.
                         if (currentEpochs.some(epoch => epoch > targetNumber)) return;
-                        if (currentEpochs.every(epoch => epoch === targetNumber)) return current;
-                        return current.map(team => team ? { ...team, sessionId: target } : team);
+                        if (currentEpochs.every(epoch => epoch === targetNumber)) return normalized;
+                        return normalized.map(team => team ? { ...team, sessionId: target } : team);
                     });
-                    if (!migration.committed || !Array.isArray(migration.value)) return false;
-                    const allMatched = migration.value.every(team =>
+                    const migratedTeams = normalizeFirebaseTeamList(migration.value);
+                    if (!migration.committed || !migratedTeams.length) return false;
+                    const allMatched = migratedTeams.every(team =>
                         team && normalizeHistoryTimestamp(team.sessionId) === targetNumber
                     );
                     if (!allMatched) return false;
                     remoteTeamsSessionEpoch = target;
                     // Refresh the merge base with the exact Firebase-confirmed records;
                     // do not replace the live UI array or any locally rendered state.
-                    teamSyncBase = wesmaDeepClone(migration.value);
+                    teamSyncBase = wesmaDeepClone(migratedTeams);
                     return true;
                 } catch (error) {
                     console.error("Firebase team session migration failed:", error);
@@ -4522,7 +4573,8 @@
                     const localNamesForWrite = { ...teamNameOverrides };
                     const teamResult = await runFirebaseTransaction(dbRef.child("teams"), current =>
                         mergeChangedTeamSnapshot(current, baseTeamsForWrite, localTeamsForWrite));
-                    if (!teamResult.committed || !Array.isArray(teamResult.value)) {
+                    const committedTeams = normalizeFirebaseTeamList(teamResult.value);
+                    if (!teamResult.committed || !committedTeams.length) {
                         throw new Error("Firebase teams transaction was not committed");
                     }
                     if (pendingUndoSnapshot) {
@@ -4541,11 +4593,11 @@
                     // of the transaction result so concurrent phone scores are visible
                     // locally and the next save cannot subtract a remote score.
                     if (JSON.stringify(teamSyncBase) === JSON.stringify(baseTeamsForWrite)) {
-                        teams = mergeChangedTeamSnapshot(teamResult.value, localTeamsForWrite, wesmaDeepClone(teams));
-                        teamSyncBase = wesmaDeepClone(teamResult.value);
+                        teams = mergeChangedTeamSnapshot(committedTeams, localTeamsForWrite, wesmaDeepClone(teams));
+                        teamSyncBase = wesmaDeepClone(committedTeams);
                     }
                     if (isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams)) {
-                        lastEndedChampionSnapshot.teams = wesmaDeepClone(teamResult.value);
+                        lastEndedChampionSnapshot.teams = wesmaDeepClone(committedTeams);
                         payload.lastEndedChampionSnapshot = wesmaDeepClone(lastEndedChampionSnapshot);
                     }
 
@@ -4602,9 +4654,25 @@
                         metadata.lastActionSnapshot = wesmaDeepClone(pendingUndoSnapshot);
                         metadata.lastActionDescription = pendingUndoSnapshot.description || "Last action";
                     }
-                    const metadataResults = await Promise.allSettled(Object.entries(metadata).map(([key, value]) => dbRef.child(key).set(value)));
+                    const metadataResults = await Promise.allSettled(Object.entries(metadata).map(([key, value]) => {
+                        const ref = dbRef.child(key);
+                        // Monotonic metadata must never move backwards when two phones
+                        // save at nearly the same time or one device is briefly stale.
+                        if (key === 'globalClickSequence' || key === 'lastActionTimestamp') {
+                            return new Promise((resolve, reject) => ref.transaction(current =>
+                                Math.max(Number(current) || 0, Number(value) || 0),
+                                (error, committed, snapshot) => error ? reject(error) : (committed ? resolve(snapshot && snapshot.val()) : reject(new Error('Metadata transaction not committed: ' + key))),
+                                false
+                            ));
+                        }
+                        return ref.set(value);
+                    }));
                     globalClickSequence = metadata.globalClickSequence;
-                    if (metadataResults.some(result => result.status === "rejected")) console.warn("Some non-score metadata paths could not be synced; team/undo transactions remain separate.", metadataResults);
+                    const metadataFailures = metadataResults.filter(result => result.status === "rejected");
+                    if (metadataFailures.length) {
+                        console.error("Some Firebase metadata writes failed after team transaction commit:", metadataFailures);
+                        throw new Error("PARTIAL_METADATA_SYNC_FAILURE");
+                    }
                     if (pendingUndoSnapshot && !undoSnapshotStored) {
                         showToast("⚠️ Undo snapshot Firebase-ൽ ചേർക്കാനായില്ല; ടീം ഡാറ്റ സംരക്ഷിച്ചു.");
                     }
@@ -7442,8 +7510,8 @@
                     let epochReady = false;
                     if (isMatchEnded) {
                         const endedSnapshot = await dbRef.child("teams").once("value");
-                        const endedTeams = endedSnapshot.val();
-                        epochReady = Array.isArray(endedTeams) && endedTeams.length > 0 && endedTeams.every(t => t && normalizeHistoryTimestamp(t.sessionId) === sessionNumber);
+                        const endedTeams = normalizeFirebaseTeamList(endedSnapshot.val());
+                        epochReady = endedTeams.length > 0 && endedTeams.every(t => t && normalizeHistoryTimestamp(t.sessionId) === sessionNumber);
                         if (epochReady) { remoteTeamsSessionEpoch = requestedSessionId; teamSyncBase = wesmaDeepClone(endedTeams); }
                     } else {
                         epochReady = await ensureFirebaseTeamsSessionEpoch(requestedSessionId);
@@ -7454,7 +7522,7 @@
                     }
                 }
                 const result = await runFirebaseTransaction(dbRef.child("teams"), current => {
-                    const remoteTeams = Array.isArray(current) ? wesmaDeepClone(current) : [];
+                    const remoteTeams = wesmaDeepClone(normalizeFirebaseTeamList(current));
                     if (!remoteTeams.length || !remoteTeams.every(t => t && normalizeHistoryTimestamp(t.sessionId) === sessionNumber)) {
                         blockReason = "Firebase session mismatch. Refresh all devices before correcting a score.";
                         return;
@@ -7514,12 +7582,13 @@
                     });
                     return remoteTeams;
                 });
-                if (!result.committed || !Array.isArray(result.value)) {
+                const committedTeams = normalizeFirebaseTeamList(result.value);
+                if (!result.committed || !committedTeams.length) {
                     showToast("⚠️ " + (blockReason || "Firebase Minus transaction commit ആയില്ല. സ്കോർ മാറ്റിയിട്ടില്ല."));
                     return;
                 }
-                teams = wesmaDeepClone(result.value);
-                teamSyncBase = wesmaDeepClone(result.value);
+                teams = wesmaDeepClone(committedTeams);
+                teamSyncBase = wesmaDeepClone(committedTeams);
                 remoteTeamsSessionEpoch = requestedSessionId;
                 globalClickSequence = Math.max(Number(globalClickSequence) || 0, actionSequence);
                 lastActionTimestamp = now;
@@ -7857,8 +7926,8 @@
                         // An ended session has an intentionally inactive start guard.
                         // Verify its teams directly instead of trying to reactivate LIVE.
                         const endedTeamsSnapshot = await dbRef.child("teams").once("value");
-                        const endedTeams = endedTeamsSnapshot.val();
-                        epochReady = Array.isArray(endedTeams) && endedTeams.length > 0 && endedTeams.every(t => t && canonicalSessionKey(t.sessionId) === requestedSessionId);
+                        const endedTeams = normalizeFirebaseTeamList(endedTeamsSnapshot.val());
+                        epochReady = endedTeams.length > 0 && endedTeams.every(t => t && canonicalSessionKey(t.sessionId) === requestedSessionId);
                         if (epochReady) { remoteTeamsSessionEpoch = requestedSessionId; teamSyncBase = wesmaDeepClone(endedTeams); }
                     } else {
                         epochReady = await ensureFirebaseTeamsSessionEpoch(requestedSessionId);
@@ -7874,7 +7943,9 @@
                 let remoteUndoSnapshot = null;
                 let committedSequence = Math.max(0, Number(globalClickSequence) || 0);
                 const result = await runFirebaseTransaction(dbRef.child("teams"), currentTeams => {
-                    const remoteTeams = Array.isArray(currentTeams) ? wesmaDeepClone(currentTeams) : [];
+                    // Always normalize Firebase's array-or-object representation
+                    // before validation. An object-shaped team list is not an empty roster.
+                    const remoteTeams = wesmaDeepClone(normalizeFirebaseTeamList(currentTeams));
 
                     // The teams node is the authoritative session fence for score commits.
                     // Unlike a root transaction, this does not download/rewrite tournament
@@ -7969,7 +8040,7 @@
 
                     // Keep the score's undo snapshot compact: History is unchanged by a point.
                     remoteUndoSnapshot = {
-                        teams: wesmaDeepClone(Array.isArray(currentTeams) ? currentTeams : []),
+                        teams: wesmaDeepClone(normalizeFirebaseTeamList(currentTeams)),
                         teamNameOverrides: { ...(teamNameOverrides || {}) },
                         tournamentStartTimestamp,
                         lastActionTimestamp,
@@ -7984,7 +8055,8 @@
                     return remoteTeams;
                 });
 
-                if (!result.committed || !Array.isArray(result.value)) {
+                const committedTeams = normalizeFirebaseTeamList(result.value);
+                if (!result.committed || !committedTeams.length) {
                     showToast("⚠️ " + (transactionBlockReason || "Firebase did not commit the score. Check device approval and database rules."));
                     finishPendingWin();
                     return;
@@ -7992,7 +8064,7 @@
 
                 // The authoritative score is committed at /teams. Render it immediately;
                 // root-wide reads/transactions are deliberately avoided on this hot path.
-                teams = wesmaDeepClone(result.value);
+                teams = wesmaDeepClone(committedTeams);
                 globalClickSequence = Math.max(Number(globalClickSequence) || 0, committedSequence);
                 lastActionTimestamp = now;
                 if (scoringEndedSession) {
@@ -8210,7 +8282,8 @@
                     if(wesmaStableSignature(normalizeFirebaseTeamList(current))!==currentSig)return;
                     return wesmaDeepClone(target.teams);
                 });
-                if(!teamsResult.committed||!Array.isArray(teamsResult.value)){showToast("⚠️ Firebase സ്കോർ ഡാറ്റ മാറിയതിനാൽ Undo/Redo റദ്ദാക്കി.");return;}
+                const restoredTeams = normalizeFirebaseTeamList(teamsResult.value);
+                if(!teamsResult.committed||!restoredTeams.length){showToast("⚠️ Firebase സ്കോർ ഡാറ്റ മാറിയതിനാൽ Undo/Redo റദ്ദാക്കി.");return;}
                 const sourceRef=dbRef.child(direction==="undo"?"undoHistoryStack":"redoHistoryStack");
                 const sourceResult=await runFirebaseTransaction(sourceRef,current=>{
                     const stack=Array.isArray(current)?wesmaDeepClone(current):[];const top=stack[stack.length-1];
@@ -8233,7 +8306,7 @@
                     dbRef.child("lastActionSnapshot").set(direction === "undo" ? (Array.isArray(sourceResult.value) && sourceResult.value.length ? sourceResult.value[sourceResult.value.length-1] : null) : (Array.isArray(destResult.value) && destResult.value.length ? destResult.value[destResult.value.length-1] : null)),
                     dbRef.child("lastActionDescription").set(direction === "undo" ? (Array.isArray(sourceResult.value) && sourceResult.value.length ? sourceResult.value[sourceResult.value.length-1].description || "" : "") : (Array.isArray(destResult.value) && destResult.value.length ? destResult.value[destResult.value.length-1].description || "" : ""))
                 ]);
-                teams=wesmaDeepClone(teamsResult.value);teamSyncBase=wesmaDeepClone(teams);remoteTeamsSessionEpoch=String((teams[0]&&teams[0].sessionId)||"");teamNameOverrides={...meta.teamNameOverrides};teamNameSyncBase=wesmaDeepClone(teamNameOverrides);
+                teams=wesmaDeepClone(restoredTeams);teamSyncBase=wesmaDeepClone(teams);remoteTeamsSessionEpoch=String((teams[0]&&teams[0].sessionId)||"");teamNameOverrides={...meta.teamNameOverrides};teamNameSyncBase=wesmaDeepClone(teamNameOverrides);
                 tournamentStartTimestamp=meta.tournamentStartTimestamp;lastActionTimestamp=meta.lastActionTimestamp;globalClickSequence=meta.globalClickSequence;
                 isMatchEnded=meta.isMatchEnded;isTournamentLocked=meta.isTournamentLocked;sessionHistorySavedId=meta.sessionHistorySavedId;
                 scheduledMatchStartAt=meta.scheduledMatchStartAt;lastEndedChampionSnapshot=meta.lastEndedChampionSnapshot?wesmaDeepClone(meta.lastEndedChampionSnapshot):null;
