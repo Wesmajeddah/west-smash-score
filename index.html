@@ -2740,8 +2740,22 @@
                 } catch (connectionStateError) {
                     console.warn("Firebase connection state listener unavailable:", connectionStateError);
                 }
-                dbRef.on('value', (snapshot) => {
-                    const data = snapshot.val();
+                // IMPORTANT: the database root intentionally has .read=false in the
+                // WESMA security rules. A listener on dbRef (the whole score root)
+                // is therefore denied and silently leaves refresh recovery dependent
+                // on an old localStorage backup. Subscribe to the explicitly permitted
+                // child paths instead and assemble the same data object locally.
+                const wesmaRemoteData = Object.create(null);
+                const wesmaRemoteReady = new Set();
+                const wesmaReadableChildren = [
+                    "teams", "teamNameOverrides", "tournamentStartTimestamp", "lastActionTimestamp",
+                    "globalClickSequence", "isMatchEnded", "isTournamentLocked", "sessionHistorySavedId",
+                    "scheduledMatchStartAt", "lastEndedChampionSnapshot", "sessionStartGuard",
+                    "historyDeletedKeys", "tournamentHistory", "lastActionSnapshot",
+                    "lastActionDescription", "undoHistoryStack", "redoHistoryStack"
+                ];
+                let wesmaInitialRemoteHydrationDone = false;
+                const processWesmaRemoteData = (data) => {
                     if (historyPreviewLiveState) {
                         window.historyPreviewPendingRemoteData = data || null;
                         return;
@@ -2884,11 +2898,22 @@
                     // Champions interface is open on any device, redraw it immediately
                     // with the newly synchronized scores and winner/team names.
                     refreshChampionStatusLive();
-                }, (error) => {
-                    console.error("Firebase read error:", error);
-                    const code = error && error.code ? error.code : "unknown";
-                    showToast("⚠️ Live Sync read error: " + code + ". Firebase Database Rules / connection പരിശോധിക്കുക.");
-                    render();
+                };
+                wesmaReadableChildren.forEach(childKey => {
+                    dbRef.child(childKey).on("value", snapshot => {
+                        wesmaRemoteData[childKey] = snapshot.val();
+                        wesmaRemoteReady.add(childKey);
+                        if (wesmaRemoteReady.size === wesmaReadableChildren.length) {
+                            wesmaInitialRemoteHydrationDone = true;
+                            processWesmaRemoteData(wesmaRemoteData);
+                        } else if (wesmaInitialRemoteHydrationDone) {
+                            processWesmaRemoteData(wesmaRemoteData);
+                        }
+                    }, error => {
+                        console.error("Firebase child read error (" + childKey + "):", error);
+                        const code = error && error.code ? error.code : "unknown";
+                        showToast("⚠️ Firebase read error at /" + childKey + ": " + code + ". ആ child path-ന് Rules read permission പരിശോധിക്കുക.");
+                    });
                 });
             }
 
@@ -7754,7 +7779,7 @@
              */
             captureUndoSnapshot(`WON: ${team.name} vs DEFEATED: ${defeatedTeam.name}`, { lightweight: true });
 
-            const now = Date.now();
+            const now = wesmaClockNow();
             const canonicalSessionKey = value => {
                 const normalized = normalizeHistoryTimestamp(value);
                 return normalized > 0 ? String(normalized) : String(value || "").trim();
@@ -7915,16 +7940,14 @@
                     winner.totalTimeSpentMinutes = (Number(winner.totalTimeSpentMinutes) || 0) + intervalMinutes;
                     loser.totalTimeSpentMinutes = (Number(loser.totalTimeSpentMinutes) || 0) + intervalMinutes;
 
-                    // Preserve the existing all-team counter normalization. The only
-                    // optimization is that it now runs inside the smaller /teams
-                    // transaction, without repeatedly downloading the complete Firebase root.
-                    remoteTeams.forEach(remoteTeam => {
+                    // Only the two participating teams may have their live counters
+                    // recalculated by this match. Rewriting every other team here could
+                    // change unrelated historical/legacy totals during a single score.
+                    [winner, loser].forEach(remoteTeam => {
                         const normalizedLogs = dedupeMatchHistoryLogs(
                             Array.isArray(remoteTeam.matchHistoryLog) ? remoteTeam.matchHistoryLog : []
                         );
                         remoteTeam.matchHistoryLog = normalizedLogs;
-                        // Archived session logs remain untouched for History. Live
-                        // counters must only use the exact session being scored.
                         const resultLogs = normalizedLogs.filter(log =>
                             log && ['WIN','LOSS'].includes(String(log.result || '').toUpperCase()) &&
                             (normalizeHistoryTimestamp(log.sessionId) ? normalizeHistoryTimestamp(log.sessionId) === normalizeHistoryTimestamp(requestedSessionId) : normalizeHistoryTimestamp(log.timestamp) >= normalizeHistoryTimestamp(requestedSessionId))
