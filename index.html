@@ -4,7 +4,6 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>WESMA BADMINTON CLUB - Score Counter</title>
-    <!-- WESMA refresh-sync safety revision: Firebase snapshots are authoritative; stale local scores are never merged over server state. -->
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FontAwesome Icons -->
@@ -2745,9 +2744,9 @@
                         // Remote Firebase snapshots are authoritative state, never local actions.
                         // Re-merging and saving a listener event caused additive score drift.
                         const incomingTeams = wesmaDeepClone(normalizedRemoteTeams);
-                        // The Firebase snapshot is the only authority after reconnect/refresh.
-                        // Never merge stale local team values over committed server scores:
-                        // that can resurrect an older score or overwrite another phone's update.
+                        // Normalize the local view to the active guard's epoch. Keep any
+                        // unsaved local edits by three-way merging them over the incoming
+                        // Firebase snapshot before advancing the sync base.
                         const incomingGuard = data.sessionStartGuard && typeof data.sessionStartGuard === "object"
                             ? data.sessionStartGuard : null;
                         // startedAt is the session clock used by History and score logs.
@@ -2773,8 +2772,8 @@
                         } else {
                             remoteTeamsSessionEpoch = "";
                         }
-                        // Adopt the complete committed team snapshot as-is. Local backup is
-                        // only a recovery cache; it must never be merged into newer Firebase data.
+                        // Firebase is authoritative after refresh/reconnect. A stale local
+                        // cache must never be merged over the latest committed server snapshot.
                         teamSyncBase = wesmaDeepClone(incomingTeams);
                         teams = wesmaDeepClone(incomingTeams);
                         // Do not allow scoring or shared writes until the first server
@@ -2784,7 +2783,6 @@
                         const incomingNameOverrides = data.teamNameOverrides && typeof data.teamNameOverrides === 'object'
                             ? wesmaDeepClone(data.teamNameOverrides)
                             : Object.fromEntries(normalizedRemoteTeams.map(team => [String(team.id), team.name]));
-                        // Team names follow the same server-authoritative rule as scores.
                         teamNameOverrides = wesmaDeepClone(incomingNameOverrides);
                         teamNameSyncBase = wesmaDeepClone(incomingNameOverrides);
                         teams.forEach(team => {
@@ -4469,141 +4467,101 @@
         function saveData(extraRootUpdates = {}) {
             if (historyPreviewLiveState) return Promise.resolve(false);
             updateMainTopLastDefeatedBar();
-            // Never write a LocalStorage snapshot (or start a Firebase merge) before
-            // this device has adopted the server state. This prevents a stale device
-            // cache from becoming the basis of a shared write after refresh.
             if (!dbRef || !firebaseInitialDataReady || !isFirebaseConnected) {
                 showToast("⚠️ Firebase ഡാറ്റ ലോഡ്/കണക്ഷൻ സ്ഥിരീകരിച്ചിട്ടില്ല. ഡാറ്റ സുരക്ഷയ്ക്കായി Save തടഞ്ഞു.");
                 return Promise.resolve(false);
             }
-            // A team/name edit must not reset the match timing anchor.
-            saveLocalBackup();
 
-            // History is deliberately excluded here: it is written with a Firebase
-            // transaction below so simultaneous End Match actions cannot append duplicates.
-            const pendingUndoSnapshot = lastActionSnapshot && lastActionSnapshot.pendingCommit
+            // Keep a local recovery copy, but never use it as the source of truth.
+            saveLocalBackup();
+            const baseTeams = wesmaDeepClone(teamSyncBase || []);
+            const localTeams = wesmaDeepClone(teams || []);
+            const baseNames = wesmaDeepClone(teamNameSyncBase || {});
+            const localNames = { ...teamNameOverrides };
+            const pendingUndo = lastActionSnapshot && lastActionSnapshot.pendingCommit
                 ? wesmaDeepClone(lastActionSnapshot) : null;
-            let undoSnapshotStored = false;
-            let undoSnapshotEligible = false;
-            const payload = {
-                tournamentStartTimestamp, lastActionTimestamp,
-                globalClickSequence, isMatchEnded, isTournamentLocked,
-                sessionHistorySavedId, scheduledMatchStartAt,
-                lastEndedChampionSnapshot: lastEndedChampionSnapshot ? JSON.parse(JSON.stringify(lastEndedChampionSnapshot)) : null,
-                ...(extraRootUpdates && typeof extraRootUpdates === "object" ? extraRootUpdates : {})
-            };
+            const extra = extraRootUpdates && typeof extraRootUpdates === "object" ? wesmaDeepClone(extraRootUpdates) : {};
 
             firebaseWritePending += 1;
-            firebaseWriteQueue = firebaseWriteQueue
-                .catch(() => false)
-                .then(async () => {
-                    // Use the latest server-confirmed base at execution time for queued saves.
-                    const baseTeamsForWrite = wesmaDeepClone(teamSyncBase);
-                    const baseNamesForWrite = wesmaDeepClone(teamNameSyncBase);
-                    const localTeamsForWrite = wesmaDeepClone(teams);
-                    const localNamesForWrite = { ...teamNameOverrides };
-                    const teamResult = await runFirebaseTransaction(dbRef.child("teams"), current =>
-                        mergeChangedTeamSnapshot(current, baseTeamsForWrite, localTeamsForWrite));
-                    if (!teamResult.committed || !Array.isArray(teamResult.value)) {
-                        throw new Error("Firebase teams transaction was not committed");
-                    }
-                    if (pendingUndoSnapshot) {
-                        const expectedLocalCommit = mergeChangedTeamSnapshot(baseTeamsForWrite, baseTeamsForWrite, localTeamsForWrite);
-                        undoSnapshotEligible = wesmaStableSignature(baseTeamsForWrite) === wesmaStableSignature(pendingUndoSnapshot.teams || []) &&
-                            wesmaStableSignature(expectedLocalCommit) === wesmaStableSignature(teamResult.value);
-                        pendingUndoSnapshot.expectedAfterTeamsSignature = wesmaStableSignature(teamResult.value);
-                        if (Object.prototype.hasOwnProperty.call(pendingUndoSnapshot, "tournamentHistory")) {
-                            pendingUndoSnapshot.expectedAfterHistorySignature = wesmaStableSignature(tournamentHistory || []);
-                        }
-                        delete pendingUndoSnapshot.pendingCommit;
-                    }
-                    // A Firebase value-listener may already have delivered a newer
-                    // snapshot while this transaction was in flight. Never roll that
-                    // base backwards. Otherwise, rebase any newer local edits on top
-                    // of the transaction result so concurrent phone scores are visible
-                    // locally and the next save cannot subtract a remote score.
-                    if (JSON.stringify(teamSyncBase) === JSON.stringify(baseTeamsForWrite)) {
-                        teams = mergeChangedTeamSnapshot(teamResult.value, localTeamsForWrite, wesmaDeepClone(teams));
-                        teamSyncBase = wesmaDeepClone(teamResult.value);
-                    }
-                    if (isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams)) {
-                        lastEndedChampionSnapshot.teams = wesmaDeepClone(teamResult.value);
-                        payload.lastEndedChampionSnapshot = wesmaDeepClone(lastEndedChampionSnapshot);
+            firebaseWriteQueue = firebaseWriteQueue.catch(() => false).then(async () => {
+                // One transaction at the score-node root commits teams, names, timing,
+                // sequence and both shared action stacks together. Concurrent phones
+                // retry this transaction against the latest committed value.
+                const result = await runFirebaseTransaction(dbRef, currentValue => {
+                    const root = currentValue && typeof currentValue === "object" ? wesmaDeepClone(currentValue) : {};
+                    const currentTeams = normalizeFirebaseTeamList(root.teams);
+                    const mergedTeams = mergeChangedTeamSnapshot(currentTeams, baseTeams, localTeams);
+                    if (!Array.isArray(mergedTeams) || !mergedTeams.length) return;
+
+                    const currentNames = root.teamNameOverrides && typeof root.teamNameOverrides === "object"
+                        ? root.teamNameOverrides : {};
+                    const mergedNames = mergeChangedObjectSnapshot(currentNames, baseNames, localNames);
+
+                    const guard = root.sessionStartGuard && typeof root.sessionStartGuard === "object" ? root.sessionStartGuard : {};
+                    const remoteEpoch = String(guard.sessionId || (guard.active === true && Number(guard.startedAt) > 0 ? guard.startedAt : "") || (currentTeams[0] && currentTeams[0].sessionId) || "");
+                    const localEpoch = String((localTeams[0] && localTeams[0].sessionId) || "");
+                    if (remoteEpoch && localEpoch && remoteEpoch !== localEpoch) return;
+
+                    let seq = Math.max(Number(root.globalClickSequence) || 0, Number(globalClickSequence) || 0);
+                    const undoStack = Array.isArray(root.undoHistoryStack) ? wesmaDeepClone(root.undoHistoryStack) : [];
+                    let committedUndo = null;
+                    if (pendingUndo && wesmaStableSignature(currentTeams) === wesmaStableSignature(baseTeams)) {
+                        seq += 1;
+                        pendingUndo.actionSeq = seq;
+                        pendingUndo.expectedAfterTeamsSignature = wesmaStableSignature(mergedTeams);
+                        delete pendingUndo.pendingCommit;
+                        undoStack.push(wesmaDeepClone(pendingUndo));
+                        if (undoStack.length > 100) undoStack.splice(0, undoStack.length - 100);
+                        committedUndo = pendingUndo;
                     }
 
-                    const namesResult = await runFirebaseTransaction(dbRef.child("teamNameOverrides"), current =>
-                        mergeChangedObjectSnapshot(current, baseNamesForWrite, localNamesForWrite));
-                    if (!namesResult.committed) {
-                        throw new Error("Firebase team-name transaction was not committed");
+                    root.teams = mergedTeams;
+                    root.teamNameOverrides = mergedNames;
+                    root.globalClickSequence = seq;
+                    root.tournamentStartTimestamp = tournamentStartTimestamp ?? root.tournamentStartTimestamp ?? null;
+                    root.lastActionTimestamp = Math.max(Number(root.lastActionTimestamp) || 0, Number(lastActionTimestamp) || 0);
+                    root.isMatchEnded = !!isMatchEnded;
+                    root.isTournamentLocked = !!isTournamentLocked;
+                    root.sessionHistorySavedId = sessionHistorySavedId || null;
+                    root.scheduledMatchStartAt = scheduledMatchStartAt ?? null;
+                    root.lastEndedChampionSnapshot = lastEndedChampionSnapshot ? wesmaDeepClone(lastEndedChampionSnapshot) : (root.lastEndedChampionSnapshot || null);
+                    Object.entries(extra).forEach(([key, value]) => { root[key] = value; });
+                    if (committedUndo) {
+                        root.undoHistoryStack = undoStack;
+                        root.redoHistoryStack = [];
+                        root.lastActionSnapshot = wesmaDeepClone(committedUndo);
+                        root.lastActionDescription = committedUndo.description || "Last action";
                     }
-                    if (namesResult.value && typeof namesResult.value === "object" &&
-                        JSON.stringify(teamNameSyncBase) === JSON.stringify(baseNamesForWrite)) {
-                        teamNameSyncBase = wesmaDeepClone(namesResult.value);
-                    }
-                    // Do not transact at the database root: installations with
-                    // root .read/.write=false must use the explicitly permitted child nodes.
-                    const guardSnapshot = await dbRef.child("sessionStartGuard").once("value");
-                    const guard = guardSnapshot.val() || {};
-                    const remoteEpoch = String(guard.sessionId || (guard.active === true && Number(guard.startedAt) > 0 ? guard.startedAt : "") || (teamResult.value[0] && teamResult.value[0].sessionId) || "");
-                    const localSessionEpoch = String((localTeamsForWrite[0] && localTeamsForWrite[0].sessionId) || "");
-                    if (remoteEpoch && localSessionEpoch && remoteEpoch !== localSessionEpoch) throw new Error("STALE_SESSION_WRITE_BLOCKED");
-                    const [seqSnap, timeSnap] = await Promise.all([
-                        dbRef.child("globalClickSequence").once("value"),
-                        dbRef.child("lastActionTimestamp").once("value")
-                    ]);
-                    const remoteSeq = Number(seqSnap.val()) || 0;
-                    const remoteTime = Number(timeSnap.val()) || 0;
-                    let nextSeq = Math.max(remoteSeq, Number(globalClickSequence) || 0);
-                    if (pendingUndoSnapshot && undoSnapshotEligible) {
-                        const stackResult = await runFirebaseTransaction(dbRef.child("undoHistoryStack"), current => {
-                            const stack = Array.isArray(current) ? wesmaDeepClone(current) : [];
-                            nextSeq = Math.max(nextSeq, Number(pendingUndoSnapshot.actionSeq) || 0) + 1;
-                            pendingUndoSnapshot.actionSeq = nextSeq;
-                            const existing = stack.findIndex(item => Number(item && item.actionSeq) === nextSeq);
-                            if (existing >= 0) stack.splice(existing, 1);
-                            stack.push(wesmaDeepClone(pendingUndoSnapshot));
-                            stack.sort((a,b) => (Number(a && a.actionSeq) || 0) - (Number(b && b.actionSeq) || 0));
-                            if (stack.length > 100) stack.splice(0, stack.length - 100);
-                            return stack;
-                        });
-                        if (stackResult.committed && Array.isArray(stackResult.value)) {
-                            undoHistoryStack = wesmaDeepClone(stackResult.value);
-                            await dbRef.child("redoHistoryStack").set([]);
-                            lastActionSnapshot = wesmaDeepClone(pendingUndoSnapshot);
-                            lastActionDescription = pendingUndoSnapshot.description || "Last action";
-                            undoSnapshotStored = true;
-                        }
-                    }
-                    globalClickSequence = nextSeq;
-                    const metadata = {
-                        ...payload,
-                        globalClickSequence: Math.max(nextSeq, Number(payload.globalClickSequence) || 0),
-                        lastActionTimestamp: Math.max(remoteTime, Number(payload.lastActionTimestamp) || 0)
-                    };
-                    if (undoSnapshotStored) {
-                        metadata.lastActionSnapshot = wesmaDeepClone(pendingUndoSnapshot);
-                        metadata.lastActionDescription = pendingUndoSnapshot.description || "Last action";
-                    }
-                    const metadataResults = await Promise.allSettled(Object.entries(metadata).map(([key, value]) => dbRef.child(key).set(value)));
-                    globalClickSequence = metadata.globalClickSequence;
-                    if (metadataResults.some(result => result.status === "rejected")) console.warn("Some non-score metadata paths could not be synced; team/undo transactions remain separate.", metadataResults);
-                    if (pendingUndoSnapshot && !undoSnapshotStored) {
-                        showToast("⚠️ Undo snapshot Firebase-ൽ ചേർക്കാനായില്ല; ടീം ഡാറ്റ സംരക്ഷിച്ചു.");
-                    }
-                    if (undoSnapshotStored) redoHistoryStack = [];
-                    // Persist the post-transaction stack/state locally, not the pending pre-commit copy.
-                    saveLocalBackup();
-                    return true;
-                })
-                .then((result) => { if (result === false) return false; firebaseLastWriteError = null; return true; })
-                .catch((error) => {
-                    firebaseLastWriteError = error;
-                    console.error("Firebase write error (local backup retained):", error);
-                    const code = error && error.code ? error.code : (error && error.message ? error.message : "unknown");
-                    showToast("⚠️ Live Sync save failed: " + code + ". ഈ ഉപകരണത്തിൽ backup സൂക്ഷിച്ചിട്ടുണ്ട്.");
-                    return false;
-                })
-                .finally(() => { firebaseWritePending = Math.max(0, firebaseWritePending - 1); });
+                    return root;
+                });
+
+                if (!result.committed || !result.value || !Array.isArray(result.value.teams)) {
+                    throw new Error("Firebase transaction was not committed; no local success was reported.");
+                }
+                const saved = result.value;
+                teams = wesmaDeepClone(normalizeFirebaseTeamList(saved.teams));
+                teamSyncBase = wesmaDeepClone(teams);
+                teamNameOverrides = saved.teamNameOverrides && typeof saved.teamNameOverrides === "object" ? wesmaDeepClone(saved.teamNameOverrides) : {};
+                teamNameSyncBase = wesmaDeepClone(teamNameOverrides);
+                globalClickSequence = Number(saved.globalClickSequence) || 0;
+                lastActionTimestamp = saved.lastActionTimestamp || null;
+                undoHistoryStack = Array.isArray(saved.undoHistoryStack) ? wesmaDeepClone(saved.undoHistoryStack) : undoHistoryStack;
+                redoHistoryStack = Array.isArray(saved.redoHistoryStack) ? wesmaDeepClone(saved.redoHistoryStack) : redoHistoryStack;
+                lastActionSnapshot = saved.lastActionSnapshot || lastActionSnapshot;
+                lastActionDescription = saved.lastActionDescription || lastActionDescription;
+                saveLocalBackup();
+                firebaseLastWriteError = null;
+                render();
+                updateMatchStatusBadge();
+                updateOfficialCombinedSection();
+                updateMainTopLastDefeatedBar();
+                return true;
+            }).catch(error => {
+                firebaseLastWriteError = error;
+                console.error("Atomic Firebase save failed:", error);
+                showToast("⚠️ Firebase Save പരാജയപ്പെട്ടു: " + (error.code || error.message || "unknown") + ". മാറ്റം വിജയിച്ചതായി രേഖപ്പെടുത്തിയിട്ടില്ല.");
+                return false;
+            }).finally(() => { firebaseWritePending = Math.max(0, firebaseWritePending - 1); });
             return firebaseWriteQueue;
         }
 
@@ -8164,69 +8122,88 @@
 
         async function performSharedUndoRedo(direction) {
             if (undoRedoInProgress) return;
-            if (!dbRef || !isFirebaseConnected) { showToast("⚠️ Undo/Redo ചെയ്യാൻ Firebase connection ആവശ്യമാണ്."); return; }
+            if (!dbRef || !isFirebaseConnected || !firebaseInitialDataReady) { showToast("⚠️ Undo/Redo ചെയ്യാൻ Firebase connection ആവശ്യമാണ്."); return; }
             undoRedoInProgress = true;
             ["confirm-undo-btn", "confirm-redo-btn"].forEach(id => { const b=document.getElementById(id); if(b)b.disabled=true; });
             try {
-                const keys=["teams","undoHistoryStack","redoHistoryStack","teamNameOverrides","tournamentStartTimestamp","lastActionTimestamp","globalClickSequence","isMatchEnded","isTournamentLocked","sessionHistorySavedId","scheduledMatchStartAt","lastEndedChampionSnapshot"];
-                const snapshots=await Promise.all(keys.map(k=>dbRef.child(k).once("value")));
-                const remote={}; keys.forEach((k,i)=>remote[k]=snapshots[i].val());
-                const currentTeams=normalizeFirebaseTeamList(remote.teams);
-                const undoStack=Array.isArray(remote.undoHistoryStack)?wesmaDeepClone(remote.undoHistoryStack):[];
-                const redoStack=Array.isArray(remote.redoHistoryStack)?wesmaDeepClone(remote.redoHistoryStack):[];
-                const source=direction==="undo"?undoStack:redoStack;
-                const target=source[source.length-1];
-                if(!target||!Array.isArray(target.teams)){showToast(direction==="undo"?"Undo ചെയ്യാൻ മാറ്റമില്ല.":"Redo ചെയ്യാൻ മാറ്റമില്ല.");return;}
-                const currentSig=wesmaStableSignature(currentTeams);
-                if(target.expectedAfterTeamsSignature && currentSig!==target.expectedAfterTeamsSignature){showToast("⚠️ മറ്റൊരു ഫോണിൽ പുതിയ സ്കോർ വന്നിട്ടുണ്ട്. ഡാറ്റ സംരക്ഷിക്കാൻ Undo/Redo നിർത്തി.");return;}
-                if(!target.expectedAfterTeamsSignature && Number(target.actionSeq)!==Number(remote.globalClickSequence)){showToast("⚠️ ഈ പഴയ Undo/Redo രേഖ സുരക്ഷിതമായി സ്ഥിരീകരിക്കാനായില്ല.");return;}
-                const currentSnapshot={
-                    teams:wesmaDeepClone(currentTeams), teamNameOverrides:{...(remote.teamNameOverrides||{})},
-                    tournamentStartTimestamp:remote.tournamentStartTimestamp??null,lastActionTimestamp:remote.lastActionTimestamp??null,
-                    globalClickSequence:Number(remote.globalClickSequence)||0,isMatchEnded:!!remote.isMatchEnded,isTournamentLocked:!!remote.isTournamentLocked,
-                    sessionHistorySavedId:remote.sessionHistorySavedId||null,scheduledMatchStartAt:remote.scheduledMatchStartAt??null,
-                    lastEndedChampionSnapshot:remote.lastEndedChampionSnapshot?wesmaDeepClone(remote.lastEndedChampionSnapshot):null,
-                    description:direction==="undo"?"State before Redo":"State before Undo",
-                    expectedAfterTeamsSignature:wesmaStableSignature(target.teams),actionSeq:Number(target.actionSeq)||Number(remote.globalClickSequence)||0
-                };
-                const teamsResult=await runFirebaseTransaction(dbRef.child("teams"),current=>{
-                    if(wesmaStableSignature(normalizeFirebaseTeamList(current))!==currentSig)return;
-                    return wesmaDeepClone(target.teams);
+                const result = await runFirebaseTransaction(dbRef, currentValue => {
+                    if (!currentValue || typeof currentValue !== "object") return;
+                    const root = wesmaDeepClone(currentValue);
+                    const currentTeams = normalizeFirebaseTeamList(root.teams);
+                    const undoStack = Array.isArray(root.undoHistoryStack) ? wesmaDeepClone(root.undoHistoryStack) : [];
+                    const redoStack = Array.isArray(root.redoHistoryStack) ? wesmaDeepClone(root.redoHistoryStack) : [];
+                    const source = direction === "undo" ? undoStack : redoStack;
+                    const target = source[source.length - 1];
+                    if (!target || !Array.isArray(target.teams)) return;
+                    const currentSig = wesmaStableSignature(currentTeams);
+                    if (target.expectedAfterTeamsSignature && currentSig !== target.expectedAfterTeamsSignature) return;
+                    if (!target.expectedAfterTeamsSignature && Number(target.actionSeq) !== Number(root.globalClickSequence)) return;
+
+                    const oppositeSnapshot = {
+                        teams: wesmaDeepClone(currentTeams),
+                        teamNameOverrides: wesmaDeepClone(root.teamNameOverrides || {}),
+                        tournamentStartTimestamp: root.tournamentStartTimestamp ?? null,
+                        lastActionTimestamp: root.lastActionTimestamp ?? null,
+                        globalClickSequence: Number(root.globalClickSequence) || 0,
+                        isMatchEnded: !!root.isMatchEnded,
+                        isTournamentLocked: !!root.isTournamentLocked,
+                        sessionHistorySavedId: root.sessionHistorySavedId || null,
+                        scheduledMatchStartAt: root.scheduledMatchStartAt ?? null,
+                        lastEndedChampionSnapshot: root.lastEndedChampionSnapshot ? wesmaDeepClone(root.lastEndedChampionSnapshot) : null,
+                        description: direction === "undo" ? "State before Redo" : "State before Undo",
+                        expectedAfterTeamsSignature: wesmaStableSignature(target.teams),
+                        actionSeq: Number(root.globalClickSequence) || 0
+                    };
+                    source.pop();
+                    const destination = direction === "undo" ? redoStack : undoStack;
+                    if (!destination.some(x => Number(x && x.actionSeq) === Number(oppositeSnapshot.actionSeq))) destination.push(oppositeSnapshot);
+                    if (destination.length > 100) destination.splice(0, destination.length - 100);
+                    root.teams = wesmaDeepClone(target.teams);
+                    root.teamNameOverrides = wesmaDeepClone(target.teamNameOverrides || root.teamNameOverrides || {});
+                    root.tournamentStartTimestamp = target.tournamentStartTimestamp ?? null;
+                    root.lastActionTimestamp = target.lastActionTimestamp ?? null;
+                    root.globalClickSequence = Math.max(Number(root.globalClickSequence) || 0, Number(target.globalClickSequence) || 0);
+                    root.isMatchEnded = !!target.isMatchEnded;
+                    root.isTournamentLocked = !!target.isTournamentLocked;
+                    root.sessionHistorySavedId = target.sessionHistorySavedId || null;
+                    root.scheduledMatchStartAt = target.scheduledMatchStartAt ?? null;
+                    root.lastEndedChampionSnapshot = target.lastEndedChampionSnapshot ? wesmaDeepClone(target.lastEndedChampionSnapshot) : null;
+                    root.undoHistoryStack = undoStack;
+                    root.redoHistoryStack = redoStack;
+                    root.lastActionSnapshot = direction === "undo" ? (undoStack.length ? undoStack[undoStack.length - 1] : null) : (redoStack.length ? redoStack[redoStack.length - 1] : null);
+                    root.lastActionDescription = root.lastActionSnapshot ? (root.lastActionSnapshot.description || "") : "";
+                    return root;
                 });
-                if(!teamsResult.committed||!Array.isArray(teamsResult.value)){showToast("⚠️ Firebase സ്കോർ ഡാറ്റ മാറിയതിനാൽ Undo/Redo റദ്ദാക്കി.");return;}
-                const sourceRef=dbRef.child(direction==="undo"?"undoHistoryStack":"redoHistoryStack");
-                const sourceResult=await runFirebaseTransaction(sourceRef,current=>{
-                    const stack=Array.isArray(current)?wesmaDeepClone(current):[];const top=stack[stack.length-1];
-                    if(!top||(Number(top.actionSeq)||0)!==(Number(target.actionSeq)||0))return;
-                    stack.pop();return stack;
-                });
-                if(!sourceResult.committed)throw new Error("Action stack changed on another phone; retry Undo/Redo.");
-                const destRef=dbRef.child(direction==="undo"?"redoHistoryStack":"undoHistoryStack");
-                const destResult=await runFirebaseTransaction(destRef,current=>{
-                    const stack=Array.isArray(current)?wesmaDeepClone(current):[];
-                    if(!stack.some(x=>Number(x&&x.actionSeq)===Number(currentSnapshot.actionSeq)))stack.push(wesmaDeepClone(currentSnapshot));
-                    if(stack.length>100)stack.splice(0,stack.length-100);return stack;
-                });
-                if(!destResult.committed)throw new Error("Could not save the opposite Undo/Redo stack.");
-                const meta={teamNameOverrides:target.teamNameOverrides||{},tournamentStartTimestamp:target.tournamentStartTimestamp??null,
-                    lastActionTimestamp:target.lastActionTimestamp??null,globalClickSequence:Math.max(Number(remote.globalClickSequence)||0,Number(target.globalClickSequence)||0),
-                    isMatchEnded:!!target.isMatchEnded,isTournamentLocked:!!target.isTournamentLocked,sessionHistorySavedId:target.sessionHistorySavedId||null,
-                    scheduledMatchStartAt:target.scheduledMatchStartAt??null,lastEndedChampionSnapshot:target.lastEndedChampionSnapshot||null};
-                const metadataWrites = await Promise.allSettled([...Object.entries(meta).map(([k,v])=>dbRef.child(k).set(v)),
-                    dbRef.child("lastActionSnapshot").set(direction === "undo" ? (Array.isArray(sourceResult.value) && sourceResult.value.length ? sourceResult.value[sourceResult.value.length-1] : null) : (Array.isArray(destResult.value) && destResult.value.length ? destResult.value[destResult.value.length-1] : null)),
-                    dbRef.child("lastActionDescription").set(direction === "undo" ? (Array.isArray(sourceResult.value) && sourceResult.value.length ? sourceResult.value[sourceResult.value.length-1].description || "" : "") : (Array.isArray(destResult.value) && destResult.value.length ? destResult.value[destResult.value.length-1].description || "" : ""))
-                ]);
-                teams=wesmaDeepClone(teamsResult.value);teamSyncBase=wesmaDeepClone(teams);remoteTeamsSessionEpoch=String((teams[0]&&teams[0].sessionId)||"");teamNameOverrides={...meta.teamNameOverrides};teamNameSyncBase=wesmaDeepClone(teamNameOverrides);
-                tournamentStartTimestamp=meta.tournamentStartTimestamp;lastActionTimestamp=meta.lastActionTimestamp;globalClickSequence=meta.globalClickSequence;
-                isMatchEnded=meta.isMatchEnded;isTournamentLocked=meta.isTournamentLocked;sessionHistorySavedId=meta.sessionHistorySavedId;
-                scheduledMatchStartAt=meta.scheduledMatchStartAt;lastEndedChampionSnapshot=meta.lastEndedChampionSnapshot?wesmaDeepClone(meta.lastEndedChampionSnapshot):null;
-                undoHistoryStack=direction==="undo"?(Array.isArray(sourceResult.value)?sourceResult.value:[]):(Array.isArray(destResult.value)?destResult.value:[]);
-                redoHistoryStack=direction==="undo"?(Array.isArray(destResult.value)?destResult.value:[]):(Array.isArray(sourceResult.value)?sourceResult.value:[]);
-                lastActionSnapshot=undoHistoryStack.length?undoHistoryStack[undoHistoryStack.length-1]:null;lastActionDescription=lastActionSnapshot?(lastActionSnapshot.description||""):"";
-                saveLocalBackup();render();updateMatchStatusBadge();updateOfficialCombinedSection();updateMainTopLastDefeatedBar();applyTouchLockState();startLiveTimer();refreshLiveTimerDisplay();closeUndoModal();pushWesmaCinematicData();
-                showToast(metadataWrites.some(result=>result.status==="rejected") ? "Undo/Redo completed; some secondary metadata needs Firebase rules review." : (direction==="undo"?"↶ Undo completed":"↷ Redo completed"));
-            } catch(error){console.error("Shared Undo/Redo failed:",error);showToast("⚠️ Undo/Redo പരാജയപ്പെട്ടു: "+(error&&error.message?error.message:"Firebase error"));}
-            finally{undoRedoInProgress=false;["confirm-undo-btn","confirm-redo-btn"].forEach(id=>{const b=document.getElementById(id);if(b)b.disabled=false;});}
+                if (!result.committed || !result.value || !Array.isArray(result.value.teams)) {
+                    showToast("⚠️ മറ്റൊരു ഫോണിൽ ഡാറ്റ മാറിയിട്ടുണ്ട് അല്ലെങ്കിൽ Undo/Redo രേഖ ലഭ്യമല്ല. ഡാറ്റ സംരക്ഷിക്കാൻ പ്രവർത്തനം നിർത്തി.");
+                    return;
+                }
+                const root = result.value;
+                teams = wesmaDeepClone(normalizeFirebaseTeamList(root.teams));
+                teamSyncBase = wesmaDeepClone(teams);
+                teamNameOverrides = wesmaDeepClone(root.teamNameOverrides || {});
+                teamNameSyncBase = wesmaDeepClone(teamNameOverrides);
+                tournamentStartTimestamp = root.tournamentStartTimestamp ?? null;
+                lastActionTimestamp = root.lastActionTimestamp ?? null;
+                globalClickSequence = Number(root.globalClickSequence) || 0;
+                isMatchEnded = !!root.isMatchEnded;
+                isTournamentLocked = !!root.isTournamentLocked;
+                sessionHistorySavedId = root.sessionHistorySavedId || null;
+                scheduledMatchStartAt = root.scheduledMatchStartAt ?? null;
+                lastEndedChampionSnapshot = root.lastEndedChampionSnapshot ? wesmaDeepClone(root.lastEndedChampionSnapshot) : null;
+                undoHistoryStack = Array.isArray(root.undoHistoryStack) ? wesmaDeepClone(root.undoHistoryStack) : [];
+                redoHistoryStack = Array.isArray(root.redoHistoryStack) ? wesmaDeepClone(root.redoHistoryStack) : [];
+                lastActionSnapshot = root.lastActionSnapshot || null;
+                lastActionDescription = root.lastActionDescription || "";
+                saveLocalBackup(); render(); updateMatchStatusBadge(); updateOfficialCombinedSection(); updateMainTopLastDefeatedBar(); applyTouchLockState(); startLiveTimer(); refreshLiveTimerDisplay(); closeUndoModal(); pushWesmaCinematicData();
+                showToast(direction === "undo" ? "↶ Undo completed" : "↷ Redo completed");
+            } catch(error) {
+                console.error("Atomic shared Undo/Redo failed:", error);
+                showToast("⚠️ Undo/Redo പരാജയപ്പെട്ടു: " + (error && error.message ? error.message : "Firebase error"));
+            } finally {
+                undoRedoInProgress=false;
+                ["confirm-undo-btn", "confirm-redo-btn"].forEach(id=>{const b=document.getElementById(id);if(b)b.disabled=false;});
+            }
         }
 
         function executeUndoAction() {
