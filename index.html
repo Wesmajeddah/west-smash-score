@@ -2882,10 +2882,28 @@
                         } else {
                             remoteTeamsSessionEpoch = "";
                         }
-                        // Firebase is authoritative after refresh/reconnect. A stale local
-                        // cache must never be merged over the latest committed server snapshot.
+                        // Firebase snapshots are authoritative once no local write is in flight.
+                        // While a score action is being committed, however, another phone's
+                        // value event must not replace this device's just-clicked score/details
+                        // before saveData's root transaction has finished. Preserve only the
+                        // local changes relative to the PREVIOUS sync base; keep the incoming
+                        // server snapshot as the new base so the transaction can merge safely.
+                        const previousSyncBase = wesmaDeepClone(teamSyncBase || []);
+                        const previousLocalTeams = wesmaDeepClone(teams || []);
+                        const hasPendingLocalCommit = Number(firebaseWritePending || 0) > 0;
                         teamSyncBase = wesmaDeepClone(incomingTeams);
-                        teams = wesmaDeepClone(incomingTeams);
+                        if (hasPendingLocalCommit && previousSyncBase.length && previousLocalTeams.length) {
+                            const pendingMergedTeams = mergeChangedTeamSnapshot(
+                                wesmaDeepClone(incomingTeams),
+                                previousSyncBase,
+                                previousLocalTeams
+                            );
+                            teams = Array.isArray(pendingMergedTeams) && pendingMergedTeams.length
+                                ? wesmaDeepClone(pendingMergedTeams)
+                                : wesmaDeepClone(incomingTeams);
+                        } else {
+                            teams = wesmaDeepClone(incomingTeams);
+                        }
                         if (repairedRemote.changed && dbRef) {
                             dbRef.child("teams").transaction(current => {
                                 const latest = normalizeFirebaseTeamList(current);
@@ -3305,12 +3323,75 @@
             }
         }
 
+        function getSavedLastDefeatedHistoryEvents() {
+            // Full history must not disappear merely because a legacy record has a
+            // missing/mismatched sessionId or one side's paired WIN/LOSS log is absent.
+            // The winner's defeatedDetails entry is the primary saved event record.
+            const allTeams = Array.isArray(teams) ? teams : [];
+            const collected = [];
+            allTeams.forEach(winner => {
+                if (!winner) return;
+                const details = Array.isArray(winner.defeatedDetails) ? winner.defeatedDetails : [];
+                details.forEach(detail => {
+                    if (!detail || !String(detail.name || '').trim()) return;
+                    const timestamp = normalizeHistoryTimestamp(detail.timestamp);
+                    if (!timestamp) return;
+                    const loser = allTeams.find(team => team &&
+                        String(team.id) !== String(winner.id) && (
+                            (detail.teamId != null && String(team.id) === String(detail.teamId)) ||
+                            String(team.name || '').trim() === String(detail.name || '').trim()
+                        )
+                    );
+                    const matchId = String(detail.matchId || '');
+                    const seq = Number(detail.seq) || 0;
+                    const sameMatch = log => log &&
+                        (matchId
+                            ? String(log.matchId || '') === matchId
+                            : ((!seq || Number(log.seq) === seq) &&
+                               normalizeHistoryTimestamp(log.timestamp) === timestamp));
+                    const winLog = (Array.isArray(winner.matchHistoryLog) ? winner.matchHistoryLog : [])
+                        .find(log => String(log && log.result || '').toUpperCase() === 'WIN' && sameMatch(log));
+                    const lossLog = loser
+                        ? (Array.isArray(loser.matchHistoryLog) ? loser.matchHistoryLog : [])
+                            .find(log => String(log && log.result || '').toUpperCase() === 'LOSS' && sameMatch(log))
+                        : null;
+                    // Use the durable defeat record even if one of the two logs was
+                    // lost by an older client version. Do not invent an opponent.
+                    const loserName = String(detail.name || (lossLog && lossLog.teamNameAtMatch) || (lossLog && lossLog.opponent) || '').trim();
+                    if (!loserName) return;
+                    collected.push({
+                        winner: String(detail.winnerName || (winLog && winLog.teamNameAtMatch) || winner.name || 'Unknown'),
+                        loser: loserName,
+                        winnerId: winner.id,
+                        loserId: loser ? loser.id : (detail.teamId || ''),
+                        matchId,
+                        seq,
+                        timestamp,
+                        durationMinutes: Number(detail.durationMinutes || (winLog && winLog.durationMinutes)) || 0
+                    });
+                });
+            });
+            collected.sort((a, b) => b.timestamp - a.timestamp || b.seq - a.seq);
+            const seen = new Set();
+            return collected.filter(event => {
+                const key = event.matchId
+                    ? `match-id:${event.matchId}`
+                    : `event:${event.timestamp}:${event.winnerId}:${event.loserId || event.loser}`;
+                if (seen.has(key)) return false;
+                seen.add(key);
+                return true;
+            });
+        }
+
         function openLastDefeatedHistoryModal() {
             triggerHapticFeedback([30]);
             const modal = document.getElementById("last-defeated-history-modal");
             const content = document.getElementById("last-defeated-history-content");
             if (!modal || !content) return;
-            const events = getCurrentSessionLastDefeatedEvents();
+            const currentSessionEvents = getCurrentSessionLastDefeatedEvents();
+            const events = currentSessionEvents.length
+                ? currentSessionEvents
+                : getSavedLastDefeatedHistoryEvents();
             if (!events.length) {
                 content.innerHTML = `<div class="text-slate-500 italic text-center py-6">No completed match in the current live session yet.</div>`;
             } else {
