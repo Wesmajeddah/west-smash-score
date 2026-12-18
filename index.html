@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>WESMA BADMINTON CLUB - Score Counter</title>
+    <!-- WESMA refresh-sync safety revision: Firebase snapshots are authoritative; stale local scores are never merged over server state. -->
     <!-- Tailwind CSS CDN -->
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FontAwesome Icons -->
@@ -2744,9 +2745,9 @@
                         // Remote Firebase snapshots are authoritative state, never local actions.
                         // Re-merging and saving a listener event caused additive score drift.
                         const incomingTeams = wesmaDeepClone(normalizedRemoteTeams);
-                        // Normalize the local view to the active guard's epoch. Keep any
-                        // unsaved local edits by three-way merging them over the incoming
-                        // Firebase snapshot before advancing the sync base.
+                        // The Firebase snapshot is the only authority after reconnect/refresh.
+                        // Never merge stale local team values over committed server scores:
+                        // that can resurrect an older score or overwrite another phone's update.
                         const incomingGuard = data.sessionStartGuard && typeof data.sessionStartGuard === "object"
                             ? data.sessionStartGuard : null;
                         // startedAt is the session clock used by History and score logs.
@@ -2772,11 +2773,10 @@
                         } else {
                             remoteTeamsSessionEpoch = "";
                         }
-                        const mergedIncomingTeams = teamSyncBase
-                            ? mergeChangedTeamSnapshot(incomingTeams, teamSyncBase, wesmaDeepClone(teams))
-                            : wesmaDeepClone(incomingTeams);
+                        // Adopt the complete committed team snapshot as-is. Local backup is
+                        // only a recovery cache; it must never be merged into newer Firebase data.
                         teamSyncBase = wesmaDeepClone(incomingTeams);
-                        teams = mergedIncomingTeams;
+                        teams = wesmaDeepClone(incomingTeams);
                         // Do not allow scoring or shared writes until the first server
                         // snapshot has been successfully decoded and adopted.
                         firebaseInitialDataReady = true;
@@ -2784,10 +2784,9 @@
                         const incomingNameOverrides = data.teamNameOverrides && typeof data.teamNameOverrides === 'object'
                             ? wesmaDeepClone(data.teamNameOverrides)
                             : Object.fromEntries(normalizedRemoteTeams.map(team => [String(team.id), team.name]));
-                        teamNameOverrides = teamNameSyncBase
-                            ? mergeChangedObjectSnapshot(incomingNameOverrides, teamNameSyncBase, teamNameOverrides)
-                            : incomingNameOverrides;
-                        teamNameSyncBase = incomingNameOverrides;
+                        // Team names follow the same server-authoritative rule as scores.
+                        teamNameOverrides = wesmaDeepClone(incomingNameOverrides);
+                        teamNameSyncBase = wesmaDeepClone(incomingNameOverrides);
                         teams.forEach(team => {
                             const savedName = teamNameOverrides[String(team.id)];
                             if (savedName) team.name = savedName;
