@@ -2693,6 +2693,112 @@
             return [];
         }
 
+        // Recover the two user-facing match-detail arrays from each other.
+        // WIN matchHistoryLog entries are the canonical source for Last Defeated;
+        // defeatedDetails can in turn rebuild a missing paired WIN/LOSS Play log.
+        // This is additive only: existing records and unrelated team fields are kept.
+        function repairTeamMatchDetails(rawTeams, backupTeams = []) {
+            const list = normalizeFirebaseTeamList(rawTeams).map(team => wesmaDeepClone(team));
+            const backupById = new Map(normalizeFirebaseTeamList(backupTeams).map(team => [String(team.id), team]));
+            list.forEach(team => {
+                const backup = backupById.get(String(team.id));
+                if (!backup || String(backup.sessionId || '') !== String(team.sessionId || '')) return;
+                if ((!Array.isArray(team.matchHistoryLog) || !team.matchHistoryLog.length) &&
+                    Array.isArray(backup.matchHistoryLog) && backup.matchHistoryLog.length) {
+                    team.matchHistoryLog = wesmaDeepClone(backup.matchHistoryLog);
+                }
+                if ((!Array.isArray(team.defeatedDetails) || !team.defeatedDetails.length) &&
+                    Array.isArray(backup.defeatedDetails) && backup.defeatedDetails.length) {
+                    team.defeatedDetails = wesmaDeepClone(backup.defeatedDetails);
+                }
+            });
+            const byId = new Map(list.map(team => [String(team.id), team]));
+            const byName = new Map(list.map(team => [String(team.name || ''), team]));
+            let changed = false;
+            const markChanged = () => { changed = true; };
+            const hasLog = (team, matchId, result, seq, opponentId) =>
+                (Array.isArray(team.matchHistoryLog) ? team.matchHistoryLog : []).some(log => {
+                    if (String(log && log.result || '').toUpperCase() !== result) return false;
+                    if (matchId && String(log.matchId || '') === matchId) return true;
+                    return !matchId && Number(log && log.seq) === Number(seq) &&
+                        String((log && (log.opponentId ?? log.teamId)) ?? '') === String(opponentId ?? '');
+                });
+
+            list.forEach(team => {
+                const oldLogs = Array.isArray(team.matchHistoryLog) ? team.matchHistoryLog : [];
+                const logs = dedupeMatchHistoryLogs(oldLogs);
+                if (wesmaStableSignature(oldLogs) !== wesmaStableSignature(logs)) markChanged();
+                team.matchHistoryLog = logs;
+                if (!Array.isArray(team.defeatedDetails)) {
+                    team.defeatedDetails = [];
+                    markChanged();
+                }
+            });
+
+            // Rebuild WIN/LOSS rows when the per-team Play log is missing but the
+            // winner's Last Defeated detail is still present.
+            list.forEach(winner => {
+                (winner.defeatedDetails || []).forEach(detail => {
+                    if (!detail) return;
+                    const loser = (detail.teamId != null ? byId.get(String(detail.teamId)) : null) ||
+                        byName.get(String(detail.name || ''));
+                    if (!loser || String(loser.id) === String(winner.id)) return;
+                    const matchId = String(detail.matchId || '');
+                    const seq = Number(detail.seq) || 0;
+                    const timestamp = Number(detail.timestamp) || Date.now();
+                    const sessionId = String(detail.sessionId || winner.sessionId || '');
+                    const durationMinutes = Math.max(0, Number(detail.durationMinutes) || 1);
+                    if (!hasLog(winner, matchId, 'WIN', seq, loser.id)) {
+                        winner.matchHistoryLog.push({ opponent: loser.name, opponentId: loser.id,
+                            teamNameAtMatch: winner.name, matchId, sessionId, seq, timestamp,
+                            result: 'WIN', durationMinutes });
+                        markChanged();
+                    }
+                    if (!hasLog(loser, matchId, 'LOSS', seq, winner.id)) {
+                        loser.matchHistoryLog.push({ opponent: winner.name, opponentId: winner.id,
+                            teamNameAtMatch: loser.name, matchId, sessionId, seq, timestamp,
+                            result: 'LOSS', durationMinutes });
+                        markChanged();
+                    }
+                });
+            });
+
+            // Rebuild missing Last Defeated rows from canonical WIN Play records.
+            list.forEach(winner => {
+                const details = Array.isArray(winner.defeatedDetails) ? winner.defeatedDetails : [];
+                const known = new Set(details.map(d => String(d && d.matchId || '') ||
+                    `${Number(d && d.seq)||0}|${String(d && (d.teamId ?? d.name) || '')}|${Number(d && d.timestamp)||0}`));
+                (winner.matchHistoryLog || []).forEach(log => {
+                    if (!log || String(log.result || '').toUpperCase() !== 'WIN') return;
+                    const key = String(log.matchId || '') ||
+                        `${Number(log.seq)||0}|${String(log.opponentId ?? log.opponent ?? '')}|${Number(log.timestamp)||0}`;
+                    if (!known.has(key)) {
+                        details.push({ name: String(log.opponent || ''), winnerName: winner.name,
+                            teamId: log.opponentId ?? null, matchId: String(log.matchId || ''),
+                            sessionId: String(log.sessionId || winner.sessionId || ''),
+                            seq: Number(log.seq) || 0, timestamp: Number(log.timestamp) || Date.now(),
+                            durationMinutes: Math.max(0, Number(log.durationMinutes) || 1) });
+                        known.add(key);
+                        markChanged();
+                    }
+                    const loser = (log.opponentId != null ? byId.get(String(log.opponentId)) : null) ||
+                        byName.get(String(log.opponent || ''));
+                    if (loser && String(loser.id) !== String(winner.id) &&
+                        !hasLog(loser, String(log.matchId || ''), 'LOSS', Number(log.seq) || 0, winner.id)) {
+                        loser.matchHistoryLog.push({ opponent: winner.name, opponentId: winner.id,
+                            teamNameAtMatch: loser.name, matchId: String(log.matchId || ''),
+                            sessionId: String(log.sessionId || winner.sessionId || ''),
+                            seq: Number(log.seq) || 0, timestamp: Number(log.timestamp) || Date.now(),
+                            result: 'LOSS', durationMinutes: Math.max(0, Number(log.durationMinutes) || 1) });
+                        markChanged();
+                    }
+                });
+                winner.defeatedDetails = details;
+                winner.matchHistoryLog = dedupeMatchHistoryLogs(winner.matchHistoryLog || []);
+            });
+            return { teams: list, changed };
+        }
+
         function hasRecoverableFirebaseData(data) {
             if (!data || typeof data !== "object") return false;
             const teamList = normalizeFirebaseTeamList(data.teams);
@@ -2738,12 +2844,16 @@
                         return;
                     }
                     const normalizedRemoteTeams = normalizeFirebaseTeamList(data && data.teams);
+                    const endedSnapshotTeams = data && data.lastEndedChampionSnapshot
+                        ? normalizeFirebaseTeamList(data.lastEndedChampionSnapshot.teams) : [];
+                    const repairedRemote = normalizedRemoteTeams.length
+                        ? repairTeamMatchDetails(normalizedRemoteTeams, endedSnapshotTeams) : { teams: normalizedRemoteTeams, changed: false };
                     if (data && normalizedRemoteTeams.length > 0) {
                         // Firebase may return a numerically indexed object instead of an array
                         // when its stored list is sparse. Normalize before interpreting it as empty.
                         // Remote Firebase snapshots are authoritative state, never local actions.
                         // Re-merging and saving a listener event caused additive score drift.
-                        const incomingTeams = wesmaDeepClone(normalizedRemoteTeams);
+                        const incomingTeams = wesmaDeepClone(repairedRemote.teams);
                         // Normalize the local view to the active guard's epoch. Keep any
                         // unsaved local edits by three-way merging them over the incoming
                         // Firebase snapshot before advancing the sync base.
@@ -2763,7 +2873,7 @@
                             // Mark already-correct Firebase team nodes as synced. If the
                             // remote node is stale, the score path performs one guarded
                             // migration before committing the first score.
-                            remoteTeamsSessionEpoch = data.teams.every(team =>
+                            remoteTeamsSessionEpoch = incomingTeams.every(team =>
                                 team && normalizeHistoryTimestamp(team.sessionId) === activeEpochNumber
                             ) ? loadedSessionEpoch : "";
                         } else if (loadedSessionEpoch) {
@@ -2776,6 +2886,16 @@
                         // cache must never be merged over the latest committed server snapshot.
                         teamSyncBase = wesmaDeepClone(incomingTeams);
                         teams = wesmaDeepClone(incomingTeams);
+                        if (repairedRemote.changed && dbRef) {
+                            dbRef.child("teams").transaction(current => {
+                                const latest = normalizeFirebaseTeamList(current);
+                                if (!latest.length) return;
+                                const repaired = repairTeamMatchDetails(latest);
+                                return repaired.changed ? repaired.teams : undefined;
+                            }, (repairError) => {
+                                if (repairError) console.warn("Match detail recovery will retry on the next Firebase snapshot:", repairError);
+                            }, false);
+                        }
                         // Do not allow scoring or shared writes until the first server
                         // snapshot has been successfully decoded and adopted.
                         firebaseInitialDataReady = true;
@@ -7389,7 +7509,8 @@
                     }
                 }
                 const result = await runFirebaseTransaction(dbRef.child("teams"), current => {
-                    const remoteTeams = Array.isArray(current) ? wesmaDeepClone(current) : [];
+                    const repairedCurrent = repairTeamMatchDetails(current);
+                    const remoteTeams = Array.isArray(repairedCurrent.teams) ? repairedCurrent.teams : [];
                     if (!remoteTeams.length || !remoteTeams.every(t => t && normalizeHistoryTimestamp(t.sessionId) === sessionNumber)) {
                         blockReason = "Firebase session mismatch. Refresh all devices before correcting a score.";
                         return;
@@ -7815,7 +7936,8 @@
                 let remoteUndoSnapshot = null;
                 let committedSequence = Math.max(0, Number(globalClickSequence) || 0);
                 const result = await runFirebaseTransaction(dbRef.child("teams"), currentTeams => {
-                    const remoteTeams = Array.isArray(currentTeams) ? wesmaDeepClone(currentTeams) : [];
+                    const repairedCurrent = repairTeamMatchDetails(currentTeams);
+                    const remoteTeams = Array.isArray(repairedCurrent.teams) ? repairedCurrent.teams : [];
 
                     // The teams node is the authoritative session fence for score commits.
                     // Unlike a root transaction, this does not download/rewrite tournament
