@@ -1783,13 +1783,11 @@
         let timerInterval = null;
         let cooldownInterval = null;
         let isFirebaseConnected = false;
-        // Firebase server clock offset is shared by every approved device.
-        // This avoids each phone's local clock skew affecting tournament timers.
-        let firebaseServerTimeOffsetMs = 0;
-        function wesmaNow() {
-            return Date.now() + (Number(firebaseServerTimeOffsetMs) || 0);
-        }
         let dbRef = null;
+        // Scoring is locked until this device has received and decoded the first
+        // authoritative Firebase snapshot (or completed the safe empty-database bootstrap).
+        // LocalStorage is a recovery cache, never proof that shared state is current.
+        let firebaseInitialDataReady = false;
         let editingTeamId = null;
         let tempModalTeamDisabledState = false;
         let currentShareMode = 'text';
@@ -2410,7 +2408,7 @@
         }
 
         function applySuccessfulStart(startedAt) {
-            const safeStart = Number(startedAt) || wesmaNow();
+            const safeStart = Number(startedAt) || Date.now();
             tournamentStartTimestamp = safeStart;
             lastActionTimestamp = safeStart;
             // The reset epoch is only provisional. Once START is confirmed, every
@@ -2463,7 +2461,7 @@
                 return;
             }
 
-            const localStartedAt = wesmaNow();
+            const localStartedAt = Date.now();
             applySuccessfulStart(localStartedAt);
 
             if (!dbRef) {
@@ -2531,7 +2529,7 @@
             try {
                 dbRef.child("sessionStartGuard").transaction(current => {
                     if (current && current.active === true) return;
-                    const startedAt = wesmaNow();
+                    const startedAt = Date.now();
                     return { active: true, startedAt, sessionId: String(startedAt), token: `start-${startedAt}` };
                 }, finishRemoteClaim, false);
             } catch (startError) {
@@ -2730,13 +2728,6 @@
                     firebase.database().ref(".info/connected").on("value", (snapshot) => {
                         isFirebaseConnected = snapshot.val() === true;
                     });
-                    firebase.database().ref(".info/serverTimeOffset").on("value", (snapshot) => {
-                        const offset = Number(snapshot.val());
-                        if (Number.isFinite(offset)) {
-                            firebaseServerTimeOffsetMs = offset;
-                            refreshLiveTimerDisplay();
-                        }
-                    });
                 } catch (connectionStateError) {
                     console.warn("Firebase connection state listener unavailable:", connectionStateError);
                 }
@@ -2786,6 +2777,9 @@
                             : wesmaDeepClone(incomingTeams);
                         teamSyncBase = wesmaDeepClone(incomingTeams);
                         teams = mergedIncomingTeams;
+                        // Do not allow scoring or shared writes until the first server
+                        // snapshot has been successfully decoded and adopted.
+                        firebaseInitialDataReady = true;
 
                         const incomingNameOverrides = data.teamNameOverrides && typeof data.teamNameOverrides === 'object'
                             ? wesmaDeepClone(data.teamNameOverrides)
@@ -2862,12 +2856,16 @@
                                 showToast("⚠️ Live Sync failed: Firebase read/write permission പരിശോധിക്കുക.");
                                 return;
                             }
-                            const seededTeams = seedSnapshot && seedSnapshot.val();
-                            if (committed && Array.isArray(seededTeams)) {
+                            const seededTeams = normalizeFirebaseTeamList(seedSnapshot && seedSnapshot.val());
+                            if (seededTeams.length > 0) {
                                 teams = wesmaDeepClone(seededTeams);
                                 teamSyncBase = wesmaDeepClone(seededTeams);
+                                firebaseInitialDataReady = true;
                                 saveLocalBackup();
                                 render();
+                            } else {
+                                firebaseInitialDataReady = false;
+                                showToast("⚠️ Firebase-ൽ നിന്ന് സാധുവായ ടീം ഡാറ്റ ലഭിച്ചിട്ടില്ല. ഡാറ്റ സംരക്ഷിക്കാൻ സ്കോറിംഗ് ലോക്ക് ചെയ്തിരിക്കുന്നു.");
                             }
                         }, false);
                     } else {
@@ -2886,6 +2884,10 @@
                     refreshChampionStatusLive();
                 }, (error) => {
                     console.error("Firebase read error:", error);
+                    if (!firebaseInitialDataReady) {
+                        firebaseInitialDataReady = false;
+                        showToast("⚠️ Firebase ഡാറ്റ ലഭിച്ചിട്ടില്ല. നിലവിലുള്ള സ്കോർ സുരക്ഷയ്ക്കായി ലോക്ക് ചെയ്തിരിക്കുന്നു.");
+                    }
                     const code = error && error.code ? error.code : "unknown";
                     showToast("⚠️ Live Sync read error: " + code + ". Firebase Database Rules / connection പരിശോധിക്കുക.");
                     render();
@@ -3847,7 +3849,7 @@
             const rankMap = getStandingRankMap(active);
             const endedAt = isMatchEnded && lastEndedChampionSnapshot && lastEndedChampionSnapshot.endedAt
                 ? lastEndedChampionSnapshot.endedAt
-                : wesmaNow();
+                : Date.now();
 
             window.wesmaChampionPosterState = { winner, ranked, rankMap, endedAt };
             championStatusCanvas = null;
@@ -3999,7 +4001,7 @@
             // Keep the footer compact: date plus the actual session start/end time range.
             wesmaPosterText(ctx,'WESMA BADMINTON CLUB JEDDAH',560,1252,620,28,{color:'gold',font:'Georgia, Times New Roman, serif'});
             const startStamp = Number((isMatchEnded && lastEndedChampionSnapshot && lastEndedChampionSnapshot.startedAt) || tournamentStartTimestamp) || 0;
-            const endStamp = Number(endedAt) || wesmaNow();
+            const endStamp = Number(endedAt) || Date.now();
             const date = startStamp ? new Date(startStamp) : new Date(endStamp);
             const timeOpts = {hour:'numeric',minute:'2-digit',hour12:true};
             const timeRange = startStamp ? `${date.toLocaleTimeString('en-US',timeOpts)} - ${new Date(endStamp).toLocaleTimeString('en-US',timeOpts)}` : 'LIVE';
@@ -4027,7 +4029,7 @@
             const rankMap = getStandingRankMap(active);
             const endedAt = isMatchEnded && lastEndedChampionSnapshot && lastEndedChampionSnapshot.endedAt
                 ? lastEndedChampionSnapshot.endedAt
-                : wesmaNow();
+                : Date.now();
 
             window.wesmaChampionPosterState = { winner, ranked, rankMap, endedAt };
             championStatusCanvas = null;
@@ -4055,7 +4057,7 @@
         function downloadChampionStatusImage() {
             if (!championStatusCanvas) { generateChampionStatusImage(); return; }
             const link = document.createElement('a');
-            link.download = `WESMA-Champion-Status-${wesmaNow()}.png`;
+            link.download = `WESMA-Champion-Status-${Date.now()}.png`;
             link.href = championStatusCanvas.toDataURL('image/png');
             link.click();
         }
@@ -4067,7 +4069,7 @@
             try {
                 const blob = await new Promise(resolve => championStatusCanvas.toBlob(resolve,'image/png'));
                 if (!blob) throw new Error('Image creation failed');
-                const file = new File([blob],`WESMA-Champion-Status-${wesmaNow()}.png`,{type:'image/png'});
+                const file = new File([blob],`WESMA-Champion-Status-${Date.now()}.png`,{type:'image/png'});
                 if (navigator.share && (!navigator.canShare || navigator.canShare({files:[file]}))) await navigator.share({files:[file],title:'WESMA Champion',text:'WESMA BADMINTON CLUB - Champions'});
                 else {
                     const msg = document.getElementById('champion-status-message');
@@ -4467,10 +4469,16 @@
 
         function saveData(extraRootUpdates = {}) {
             if (historyPreviewLiveState) return Promise.resolve(false);
+            updateMainTopLastDefeatedBar();
+            // Never write a LocalStorage snapshot (or start a Firebase merge) before
+            // this device has adopted the server state. This prevents a stale device
+            // cache from becoming the basis of a shared write after refresh.
+            if (!dbRef || !firebaseInitialDataReady || !isFirebaseConnected) {
+                showToast("⚠️ Firebase ഡാറ്റ ലോഡ്/കണക്ഷൻ സ്ഥിരീകരിച്ചിട്ടില്ല. ഡാറ്റ സുരക്ഷയ്ക്കായി Save തടഞ്ഞു.");
+                return Promise.resolve(false);
+            }
             // A team/name edit must not reset the match timing anchor.
             saveLocalBackup();
-            updateMainTopLastDefeatedBar();
-            if (!dbRef) return Promise.resolve(false);
 
             // History is deliberately excluded here: it is written with a Firebase
             // transaction below so simultaneous End Match actions cannot append duplicates.
@@ -4668,7 +4676,7 @@
                 return false;
             }
 
-            const sessionDurationMs = tournamentStartTimestamp ? Math.max(0, wesmaNow() - Number(tournamentStartTimestamp)) : 0;
+            const sessionDurationMs = tournamentStartTimestamp ? Math.max(0, Date.now() - Number(tournamentStartTimestamp)) : 0;
             const totalPlays = Number.isFinite(Number(sourceTotalPlays)) ? Number(sourceTotalPlays) : calculateTotalPlays();
             if (totalPlays === 0 && (!teamsToArchive.some(t => t.wins > 0 || (t.losses || 0) > 0))) return false;
             // Completed sessions must be archived immediately. End Match is the
@@ -4676,7 +4684,7 @@
             // Last Defeated details, or per-team PLAY/WIN/LOSS information.
 
             const sessionDurationMins = Math.floor(sessionDurationMs / 60000);
-            const dateStr = new Date(tournamentStartTimestamp || wesmaNow()).toLocaleDateString('en-GB', {
+            const dateStr = new Date(tournamentStartTimestamp || Date.now()).toLocaleDateString('en-GB', {
                 day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
             });
             const record = {
@@ -5260,7 +5268,7 @@
             }
 
             const duration = Number(oldWinnerLog.durationMinutes || oldLoserLog.durationMinutes || 0);
-            const timestamp = Number(oldWinnerLog.timestamp || oldLoserLog.timestamp || wesmaNow());
+            const timestamp = Number(oldWinnerLog.timestamp || oldLoserLog.timestamp || Date.now());
             const seq = Number(oldWinnerLog.seq || oldLoserLog.seq || 0);
             const oldWinnerName = oldWinner.name, oldLoserName = oldLoser.name;
             const actionLabel = markAsNotPlayed
@@ -5631,7 +5639,7 @@
             // at the exact End Match moment. These snapshots are read-only in History.
             if (mainInterface) {
                 record.mainInterfaceSnapshot = mainInterface.innerHTML;
-                record.mainInterfaceCapturedAt = wesmaNow();
+                record.mainInterfaceCapturedAt = Date.now();
             }
             // Rebuild the exact Current Status share-card content from this finished
             // session, capture its HTML, then hide the temporary live modal again.
@@ -5698,7 +5706,7 @@
             globalClickSequence = Number(item.globalClickSequence) || 0;
             lastEndedChampionSnapshot = item.lastEndedChampionSnapshot && Array.isArray(item.lastEndedChampionSnapshot.teams)
                 ? JSON.parse(JSON.stringify(item.lastEndedChampionSnapshot))
-                : { teams: JSON.parse(JSON.stringify(item.teams)), startedAt: historyStart, endedAt: lastActionTimestamp || wesmaNow() };
+                : { teams: JSON.parse(JSON.stringify(item.teams)), startedAt: historyStart, endedAt: lastActionTimestamp || Date.now() };
             if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
             document.body.classList.add("history-preview-mode");
             document.body.classList.remove("app-touch-locked");
@@ -5882,7 +5890,7 @@
                 const canvas = await html2canvas(target, { backgroundColor: "#ffffff", scale: 2, useCORS: true, scrollX: 0, scrollY: 0, windowWidth: target.scrollWidth, windowHeight: target.scrollHeight });
                 const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
                 if (!blob) throw new Error("Image creation failed");
-                const file = new File([blob], `WESMA-History-${wesmaNow()}.png`, { type: "image/png" });
+                const file = new File([blob], `WESMA-History-${Date.now()}.png`, { type: "image/png" });
                 if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
                     await navigator.share({ files: [file], title: "WESMA Historical Match Report" });
                 } else {
@@ -6013,7 +6021,7 @@
                 ? (normalizeHistoryTimestamp(endedSnapshot && endedSnapshot.endedAt)
                     || normalizeHistoryTimestamp(lastActionTimestamp))
                 : 0;
-            const displayEnd = isEnded ? (endedAt || startedAt) : wesmaNow();
+            const displayEnd = isEnded ? (endedAt || startedAt) : Date.now();
             const formatStamp = stamp => stamp ? new Date(stamp).toLocaleString('en-GB', {
                 day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'
             }) : '--';
@@ -6040,7 +6048,7 @@
                 if (currentTimerEl) currentTimerEl.textContent = "STOPPED";
             } else {
                 const matchStartedAt = normalizeHistoryTimestamp(lastActionTimestamp) || startedAt;
-                const matchDiffMs = Math.max(0, wesmaNow() - matchStartedAt);
+                const matchDiffMs = Math.max(0, Date.now() - matchStartedAt);
                 const matchHours = Math.floor(matchDiffMs / 3600000);
                 const matchMins = Math.floor((matchDiffMs % 3600000) / 60000);
                 const matchSecs = Math.floor((matchDiffMs % 60000) / 1000);
@@ -6242,7 +6250,7 @@
             try {
                 const blob = await new Promise(resolve => currentStatusCanvas.toBlob(resolve, "image/png"));
                 if (!blob) throw new Error("Could not create status image");
-                const file = new File([blob], `WESMA-Current-Status-${wesmaNow()}.png`, { type: "image/png" });
+                const file = new File([blob], `WESMA-Current-Status-${Date.now()}.png`, { type: "image/png" });
                 if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
                     await navigator.share({ files: [file], title: "WESMA Live Status", text: "WESMA BADMINTON CLUB - Current Status" });
                     if (message) message.textContent = "Share sheet തുറന്നു.";
@@ -6371,7 +6379,7 @@
         function downloadUnifiedReportImage() {
             if (!unifiedReportCanvas) { generateUnifiedReportImage(); return; }
             const link = document.createElement("a");
-            link.download = `WESMA-Match-Report-${wesmaNow()}.png`;
+            link.download = `WESMA-Match-Report-${Date.now()}.png`;
             link.href = unifiedReportCanvas.toDataURL("image/png");
             link.click();
         }
@@ -6383,7 +6391,7 @@
             try {
                 const blob = await new Promise(resolve => unifiedReportCanvas.toBlob(resolve, "image/png"));
                 if (!blob) throw new Error("Could not create image file");
-                const file = new File([blob], `WESMA-Match-Report-${wesmaNow()}.png`, { type: "image/png" });
+                const file = new File([blob], `WESMA-Match-Report-${Date.now()}.png`, { type: "image/png" });
                 if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
                     await navigator.share({ files: [file], title: "WESMA Official Match Report", text: "WESMA BADMINTON CLUB - Official Match Report" });
                     if (status) status.textContent = "Share sheet opened.";
@@ -6457,7 +6465,7 @@
             // History saving is idempotent in savePermanentHistoryToStorage(); the
             // match must still transition to ended and show the End Match interface.
 
-            const endedAt = wesmaNow();
+            const endedAt = Date.now();
             // Freeze a read-only copy for the End Match report/archive. Ending a match
             // must NEVER clear or reset the live main-interface team records: names,
             // PLAY/WIN/LOSS counters, Last Defeated details and matchHistoryLog remain
@@ -6477,7 +6485,7 @@
             };
             isMatchEnded = true;
             startGuardActive = false;
-            if (dbRef) dbRef.child("sessionStartGuard").transaction(current => ({ ...(current || {}), active: false, endedAt: wesmaNow() }), error => { if (error) console.error("Start guard release failed:", error); }, false);
+            if (dbRef) dbRef.child("sessionStartGuard").transaction(current => ({ ...(current || {}), active: false, endedAt: Date.now() }), error => { if (error) console.error("Start guard release failed:", error); }, false);
             updateMatchStatusBadge();
             updateOfficialCombinedSection();
             savePermanentHistoryToStorage(preservedEndMatchTeams, preservedEndMatchPlays);
@@ -6698,7 +6706,7 @@
         function getWesmaCinematicMainPayload() {
             return {
                 source: "main-interface",
-                updatedAt: wesmaNow(),
+                updatedAt: Date.now(),
                 teams: wesmaDeepClone(Array.isArray(teams) ? teams : []),
                 tournamentHistory: wesmaDeepClone(Array.isArray(tournamentHistory) ? tournamentHistory : []),
                 lastEndedChampionSnapshot: lastEndedChampionSnapshot ? wesmaDeepClone(lastEndedChampionSnapshot) : null,
@@ -6859,7 +6867,7 @@
             }
             wesmaSharedMusicUploadInProgress=true;
             const safeName=(file.name||'music').replace(/[^a-zA-Z0-9._-]/g,'_').slice(-80)||'music';
-            const path='wesma_cinematic_music/shared_'+wesmaNow()+'_'+safeName;
+            const path='wesma_cinematic_music/shared_'+Date.now()+'_'+safeName;
             const storageRef=wesmaStorage.ref().child(path);
             const status=document.getElementById('wesma-film-status');
             const sharedStatus=document.getElementById('wesma-film-shared-status');
@@ -6871,7 +6879,7 @@
                     if(sharedStatus)sharedStatus.textContent='Sharing music… '+pct+'%';
                 },reject,resolve));
                 const downloadURL=await storageRef.getDownloadURL();
-                const track={name:file.name||'Shared music',downloadURL,storagePath:path,contentType:file.type||'audio/mpeg',size:file.size,createdAt:wesmaNow(),createdBy:(wesmaAuth&&wesmaAuth.currentUser&&wesmaAuth.currentUser.uid)||'approved-device'};
+                const track={name:file.name||'Shared music',downloadURL,storagePath:path,contentType:file.type||'audio/mpeg',size:file.size,createdAt:Date.now(),createdBy:(wesmaAuth&&wesmaAuth.currentUser&&wesmaAuth.currentUser.uid)||'approved-device'};
                 await dbRef.child('sharedCinematicMusic/latest').set(track);
                 wesmaSharedMusicLatest=track;
                 if(sharedStatus)sharedStatus.textContent='Shared and ready on all connected phones.';
@@ -7273,7 +7281,7 @@
                 teamRanksMap[t.id] = currentPos;
             });
 
-            const now = wesmaNow();
+            const now = Date.now();
             sortedTeams.forEach((team) => {
                 const inCooldown = false;
                 
@@ -7393,7 +7401,7 @@
         }
 
         async function commitScoreMinus(teamId) {
-            if (!dbRef || !isFirebaseConnected) {
+            if (!firebaseInitialDataReady || !dbRef || !isFirebaseConnected) {
                 showToast("⚠️ Firebase connection ഇല്ല. ഡാറ്റ സുരക്ഷയ്ക്കായി സ്കോർ മാറ്റിയിട്ടില്ല.");
                 return;
             }
@@ -7406,7 +7414,7 @@
             let blockReason = "";
             let undoSnapshot = null;
             let actionSequence = 0;
-            const now = wesmaNow();
+            const now = Date.now();
             try {
                 if (remoteTeamsSessionEpoch !== requestedSessionId) {
                     let epochReady = false;
@@ -7562,6 +7570,10 @@
 
         function handleScoreChange(id, delta) {
             if (historyPreviewLiveState) { showToast("History Special View വായനയ്ക്കു മാത്രമാണ്. RETURN TO LIVE അമർത്തുക."); return; }
+            if (!firebaseInitialDataReady || !dbRef || !isFirebaseConnected) {
+                showToast("⚠️ Firebase-ൽ നിന്നുള്ള നിലവിലെ ഡാറ്റയും Live connection-ഉം സ്ഥിരീകരിച്ചിട്ടില്ല. സ്കോർ മാറ്റിയിട്ടില്ല.");
+                return;
+            }
             if (pendingWinActionInProgress || pendingWinCommitInProgress) return;
             if (isTournamentLocked || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
                 showToast("സ്കോർ രേഖപ്പെടുത്താൻ ആദ്യം START അമർത്തുക."); return;
@@ -7699,7 +7711,7 @@
 
         function makeEndedSessionHistoryRow(sessionId, sourceTeams, totalPlays, endedAt) {
             const start = normalizeHistoryTimestamp(sessionId);
-            const end = Number(endedAt) || wesmaNow();
+            const end = Number(endedAt) || Date.now();
             const dateStamp = start || end;
             const date = new Date(dateStamp).toLocaleDateString('en-GB', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' });
             const durationMs = start ? Math.max(0, end-start) : 0;
@@ -7714,6 +7726,12 @@
 
         async function confirmWinAndDefeatedTeam(winningTeamId, defeatedTeamId) {
             if (pendingWinCommitInProgress) return;
+            if (!firebaseInitialDataReady || !dbRef || !isFirebaseConnected) {
+                showToast("⚠️ Firebase-ൽ നിന്നുള്ള നിലവിലെ ഡാറ്റയും Live connection-ഉം സ്ഥിരീകരിച്ചിട്ടില്ല. സ്കോർ ചേർത്തിട്ടില്ല.");
+                pendingWinActionInProgress = false;
+                pendingWinningTeamId = null;
+                return;
+            }
             pendingWinCommitInProgress = true;
 
             const finishPendingWin = () => {
@@ -7750,7 +7768,7 @@
              */
             captureUndoSnapshot(`WON: ${team.name} vs DEFEATED: ${defeatedTeam.name}`, { lightweight: true });
 
-            const now = wesmaNow();
+            const now = Date.now();
             const canonicalSessionKey = value => {
                 const normalized = normalizeHistoryTimestamp(value);
                 return normalized > 0 ? String(normalized) : String(value || "").trim();
@@ -7802,7 +7820,7 @@
                         const historyRows = tournamentHistory || [];
                         const hasEndedRow = historyRows.some(row => String(row.sessionId || row.id || row.startTimestamp || '') === endedId);
                         tournamentHistory = hasEndedRow
-                            ? historyRows.map(row => String(row.sessionId || row.id || row.startTimestamp || '') === endedId ? { ...row, teams: wesmaDeepClone(teams), totalPlays: calculateTotalPlays(), totalMatches: Math.floor(calculateTotalPlays()/2), correctedAt: wesmaNow() } : row)
+                            ? historyRows.map(row => String(row.sessionId || row.id || row.startTimestamp || '') === endedId ? { ...row, teams: wesmaDeepClone(teams), totalPlays: calculateTotalPlays(), totalMatches: Math.floor(calculateTotalPlays()/2), correctedAt: Date.now() } : row)
                             : dedupeHistoryRecords([makeEndedSessionHistoryRow(endedId, teams, calculateTotalPlays(), lastEndedChampionSnapshot.endedAt), ...historyRows]);
                     }
                     saveLocalBackup();
@@ -7965,7 +7983,7 @@
                     // End Match is a frozen report view, but a deliberate post-end
                     // correction must update the same session archive on every phone.
                     if (!lastEndedChampionSnapshot || String(lastEndedChampionSnapshot.sessionId) !== requestedSessionId) {
-                        lastEndedChampionSnapshot = { sessionId: requestedSessionId, startedAt: Number(tournamentStartTimestamp)||null, endedAt: wesmaNow(), teams: wesmaDeepClone(teams), totalPlays: calculateTotalPlays(), totalMatches: Math.floor(calculateTotalPlays()/2) };
+                        lastEndedChampionSnapshot = { sessionId: requestedSessionId, startedAt: Number(tournamentStartTimestamp)||null, endedAt: Date.now(), teams: wesmaDeepClone(teams), totalPlays: calculateTotalPlays(), totalMatches: Math.floor(calculateTotalPlays()/2) };
                     } else {
                         lastEndedChampionSnapshot.teams = wesmaDeepClone(teams);
                         lastEndedChampionSnapshot.totalPlays = calculateTotalPlays();
@@ -7976,7 +7994,7 @@
                             const rows = Array.isArray(current) ? wesmaDeepClone(current) : [];
                             const at = rows.findIndex(row => row && String(row.sessionId || row.id || row.startTimestamp || "") === requestedSessionId);
                             if (at < 0) rows.unshift(makeEndedSessionHistoryRow(requestedSessionId, teams, calculateTotalPlays(), lastEndedChampionSnapshot && lastEndedChampionSnapshot.endedAt));
-                            else rows[at] = { ...rows[at], teams: wesmaDeepClone(teams), totalPlays: calculateTotalPlays(), totalMatches: Math.floor(calculateTotalPlays()/2), correctedAt: wesmaNow() };
+                            else rows[at] = { ...rows[at], teams: wesmaDeepClone(teams), totalPlays: calculateTotalPlays(), totalMatches: Math.floor(calculateTotalPlays()/2), correctedAt: Date.now() };
                             return rows;
                         });
                         if (archiveResult.committed && Array.isArray(archiveResult.value)) tournamentHistory = dedupeHistoryRecords(archiveResult.value);
@@ -8480,7 +8498,7 @@
             }
 
             captureUndoSnapshot(`ADDED TEAM: ${nameInput}`);
-            const newId = Math.max(wesmaNow(), ...teams.map(t => (Number(t.id) || 0) + 1));
+            const newId = Math.max(Date.now(), ...teams.map(t => (Number(t.id) || 0) + 1));
             const randomBadgeBg = badgeColorsList[Math.floor(Math.random() * badgeColorsList.length)];
 
             teams.push({
@@ -8560,7 +8578,7 @@
                 if (savedName) team.name = savedName;
                 teamNameOverrides[String(team.id)] = team.name;
             });
-            const resetAt = wesmaNow();
+            const resetAt = Date.now();
             const newSessionId = String(resetAt);
             // Tag every fresh team with a session epoch. This prevents stale phones
             // from merging old-session counters back after a reset.
@@ -8688,7 +8706,7 @@
         async function saveScheduledMatchStart() {
             const input = document.getElementById("scheduled-match-start-input");
             const at = input && input.value ? new Date(input.value).getTime() : 0;
-            if (!at || !Number.isFinite(at) || at <= wesmaNow()) {
+            if (!at || !Number.isFinite(at) || at <= Date.now()) {
                 showToast("ഭാവിയിലെ ശരിയായ തീയതിയും സമയവും തിരഞ്ഞെടുക്കുക.");
                 return;
             }
@@ -8783,7 +8801,7 @@
         }
 
         function checkScheduledMatchStart() {
-            if (!scheduledMatchStartAt || wesmaNow() < Number(scheduledMatchStartAt) || scheduledStartCheckInProgress) return;
+            if (!scheduledMatchStartAt || Date.now() < Number(scheduledMatchStartAt) || scheduledStartCheckInProgress) return;
 
             // A local timer must still fire when Firebase is unavailable/offline.
             if (!dbRef || navigator.onLine === false || !isFirebaseConnected) {
