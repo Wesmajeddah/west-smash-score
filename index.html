@@ -1784,6 +1784,15 @@
         let cooldownInterval = null;
         let isFirebaseConnected = false;
         let dbRef = null;
+        // Firebase's server offset keeps session timestamps consistent across phones
+        // even when individual device clocks differ. Until the first offset arrives,
+        // the helper safely falls back to the device clock.
+        let wesmaServerTimeOffset = 0;
+        let wesmaServerTimeOffsetReady = false;
+
+        function getWesmaServerNow() {
+            return Date.now() + (wesmaServerTimeOffsetReady ? wesmaServerTimeOffset : 0);
+        }
         // Scoring is locked until this device has received and decoded the first
         // authoritative Firebase snapshot (or completed the safe empty-database bootstrap).
         // LocalStorage is a recovery cache, never proof that shared state is current.
@@ -2408,7 +2417,7 @@
         }
 
         function applySuccessfulStart(startedAt) {
-            const safeStart = Number(startedAt) || Date.now();
+            const safeStart = Number(startedAt) || getWesmaServerNow();
             tournamentStartTimestamp = safeStart;
             lastActionTimestamp = safeStart;
             // The reset epoch is only provisional. Once START is confirmed, every
@@ -2461,7 +2470,7 @@
                 return;
             }
 
-            const localStartedAt = Date.now();
+            const localStartedAt = getWesmaServerNow();
             applySuccessfulStart(localStartedAt);
 
             if (!dbRef) {
@@ -2532,7 +2541,7 @@
             try {
                 dbRef.child("sessionStartGuard").transaction(current => {
                     if (current && current.active === true) return;
-                    const startedAt = Date.now();
+                    const startedAt = getWesmaServerNow();
                     return { active: true, startedAt, sessionId: String(startedAt), token: `start-${startedAt}` };
                 }, finishRemoteClaim, false);
             } catch (startError) {
@@ -2731,6 +2740,16 @@
                     firebase.database().ref(".info/connected").on("value", (snapshot) => {
                         isFirebaseConnected = snapshot.val() === true;
                     });
+                    firebase.database().ref(".info/serverTimeOffset").on("value", (snapshot) => {
+                        const offset = Number(snapshot.val());
+                        if (Number.isFinite(offset)) {
+                            wesmaServerTimeOffset = offset;
+                            wesmaServerTimeOffsetReady = true;
+                            refreshLiveTimerDisplay();
+                        }
+                    }, (error) => {
+                        console.warn("Firebase server clock offset unavailable; using device clock.", error);
+                    });
                 } catch (connectionStateError) {
                     console.warn("Firebase connection state listener unavailable:", connectionStateError);
                 }
@@ -2821,8 +2840,16 @@
                             // An inactive reset guard must never resurrect an old session.
                             if (startGuardActive && activeEpochNumber > 0) {
                                 tournamentStartTimestamp = activeEpochNumber;
-                            } else if (data.isTournamentLocked === true || data.isMatchEnded === true) {
+                            } else if (data.isTournamentLocked === true) {
+                                // A locked/reset state has no active scoring epoch.
                                 tournamentStartTimestamp = null;
+                            } else if (data.isMatchEnded === true) {
+                                // Keep the ended session epoch available for intentional
+                                // post-End-Match score corrections, including after refresh.
+                                const endedStart = normalizeHistoryTimestamp(
+                                    data.lastEndedChampionSnapshot && (data.lastEndedChampionSnapshot.startedAt || data.lastEndedChampionSnapshot.sessionId)
+                                ) || normalizeHistoryTimestamp(data.tournamentStartTimestamp);
+                                tournamentStartTimestamp = endedStart || null;
                             }
                         } else if (dbRef) {
                             const legacyActive = !!tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded;
@@ -2832,7 +2859,9 @@
                         // A device that has passed the DEVICE ADMIN approval gate can join
                         // the currently running shared match immediately. Do not leave the
                         // score buttons covered by the local START overlay on every reload.
-                        if (tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded) {
+                        if (tournamentStartTimestamp && !isTournamentLocked) {
+                            // Ended sessions remain available for authorized score corrections.
+                            // Do not re-cover their score controls after a browser refresh.
                             isLocalStartGateVisible = false;
                         }
                         if (JSON.stringify(tournamentHistory) !== JSON.stringify(firebaseHistory)) {
@@ -3921,7 +3950,7 @@
             const rankMap = getStandingRankMap(active);
             const endedAt = isMatchEnded && lastEndedChampionSnapshot && lastEndedChampionSnapshot.endedAt
                 ? lastEndedChampionSnapshot.endedAt
-                : Date.now();
+                : getWesmaServerNow();
 
             window.wesmaChampionPosterState = { winner, ranked, rankMap, endedAt };
             championStatusCanvas = null;
@@ -4073,7 +4102,7 @@
             // Keep the footer compact: date plus the actual session start/end time range.
             wesmaPosterText(ctx,'WESMA BADMINTON CLUB JEDDAH',560,1252,620,28,{color:'gold',font:'Georgia, Times New Roman, serif'});
             const startStamp = Number((isMatchEnded && lastEndedChampionSnapshot && lastEndedChampionSnapshot.startedAt) || tournamentStartTimestamp) || 0;
-            const endStamp = Number(endedAt) || Date.now();
+            const endStamp = Number(endedAt) || getWesmaServerNow();
             const date = startStamp ? new Date(startStamp) : new Date(endStamp);
             const timeOpts = {hour:'numeric',minute:'2-digit',hour12:true};
             const timeRange = startStamp ? `${date.toLocaleTimeString('en-US',timeOpts)} - ${new Date(endStamp).toLocaleTimeString('en-US',timeOpts)}` : 'LIVE';
@@ -4101,7 +4130,7 @@
             const rankMap = getStandingRankMap(active);
             const endedAt = isMatchEnded && lastEndedChampionSnapshot && lastEndedChampionSnapshot.endedAt
                 ? lastEndedChampionSnapshot.endedAt
-                : Date.now();
+                : getWesmaServerNow();
 
             window.wesmaChampionPosterState = { winner, ranked, rankMap, endedAt };
             championStatusCanvas = null;
@@ -4699,7 +4728,7 @@
                 return false;
             }
 
-            const sessionDurationMs = tournamentStartTimestamp ? Math.max(0, Date.now() - Number(tournamentStartTimestamp)) : 0;
+            const sessionDurationMs = tournamentStartTimestamp ? Math.max(0, getWesmaServerNow() - Number(tournamentStartTimestamp)) : 0;
             const totalPlays = Number.isFinite(Number(sourceTotalPlays)) ? Number(sourceTotalPlays) : calculateTotalPlays();
             if (totalPlays === 0 && (!teamsToArchive.some(t => t.wins > 0 || (t.losses || 0) > 0))) return false;
             // History policy: do not create a permanent session record for a session
@@ -4708,7 +4737,7 @@
             if (sessionDurationMs < 60 * 60 * 1000) return false;
 
             const sessionDurationMins = Math.floor(sessionDurationMs / 60000);
-            const dateStr = new Date(tournamentStartTimestamp || Date.now()).toLocaleDateString('en-GB', {
+            const dateStr = new Date(tournamentStartTimestamp || getWesmaServerNow()).toLocaleDateString('en-GB', {
                 day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
             });
             const record = {
@@ -6045,7 +6074,7 @@
                 ? (normalizeHistoryTimestamp(endedSnapshot && endedSnapshot.endedAt)
                     || normalizeHistoryTimestamp(lastActionTimestamp))
                 : 0;
-            const displayEnd = isEnded ? (endedAt || startedAt) : Date.now();
+            const displayEnd = isEnded ? (endedAt || startedAt) : getWesmaServerNow();
             const formatStamp = stamp => stamp ? new Date(stamp).toLocaleString('en-GB', {
                 day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit'
             }) : '--';
@@ -6072,7 +6101,7 @@
                 if (currentTimerEl) currentTimerEl.textContent = "STOPPED";
             } else {
                 const matchStartedAt = normalizeHistoryTimestamp(lastActionTimestamp) || startedAt;
-                const matchDiffMs = Math.max(0, Date.now() - matchStartedAt);
+                const matchDiffMs = Math.max(0, getWesmaServerNow() - matchStartedAt);
                 const matchHours = Math.floor(matchDiffMs / 3600000);
                 const matchMins = Math.floor((matchDiffMs % 3600000) / 60000);
                 const matchSecs = Math.floor((matchDiffMs % 60000) / 1000);
@@ -6489,7 +6518,7 @@
             // History saving is idempotent in savePermanentHistoryToStorage(); the
             // match must still transition to ended and show the End Match interface.
 
-            const endedAt = Date.now();
+            const endedAt = getWesmaServerNow();
             // Freeze a read-only copy for the End Match report/archive. Ending a match
             // must NEVER clear or reset the live main-interface team records: names,
             // PLAY/WIN/LOSS counters, Last Defeated details and matchHistoryLog remain
@@ -6509,7 +6538,7 @@
             };
             isMatchEnded = true;
             startGuardActive = false;
-            if (dbRef) dbRef.child("sessionStartGuard").transaction(current => ({ ...(current || {}), active: false, endedAt: Date.now() }), error => { if (error) console.error("Start guard release failed:", error); }, false);
+            if (dbRef) dbRef.child("sessionStartGuard").transaction(current => ({ ...(current || {}), active: false, endedAt: getWesmaServerNow() }), error => { if (error) console.error("Start guard release failed:", error); }, false);
             updateMatchStatusBadge();
             updateOfficialCombinedSection();
             savePermanentHistoryToStorage(preservedEndMatchTeams, preservedEndMatchPlays);
@@ -7419,8 +7448,10 @@
             let blockReason = "";
             let undoSnapshot = null;
             let actionSequence = 0;
-            const now = Date.now();
+            const now = getWesmaServerNow();
             try {
+                // Minus actions also re-check the remote session epoch after refresh.
+                remoteTeamsSessionEpoch = "";
                 if (remoteTeamsSessionEpoch !== requestedSessionId) {
                     let epochReady = false;
                     if (isMatchEnded) {
@@ -7773,7 +7804,7 @@
              */
             captureUndoSnapshot(`WON: ${team.name} vs DEFEATED: ${defeatedTeam.name}`, { lightweight: true });
 
-            const now = Date.now();
+            const now = getWesmaServerNow();
             const canonicalSessionKey = value => {
                 const normalized = normalizeHistoryTimestamp(value);
                 return normalized > 0 ? String(normalized) : String(value || "").trim();
@@ -7836,10 +7867,11 @@
                     return;
                 }
 
-                // The listener used to normalize sessionId only in its local copy.
-                // Firebase /teams could therefore remain tagged with the previous
-                // session and reject every score. Repair that exact mismatch once,
-                // guarded by the currently active Firebase sessionStartGuard.
+                // Reconfirm the authoritative /teams epoch with Firebase before every
+                // score commit. A refreshed phone must never trust only its cached epoch.
+                // If the remote teams are already correct this is a read-only fast path;
+                // otherwise the guarded repair below validates the exact live session.
+                remoteTeamsSessionEpoch = "";
                 if (remoteTeamsSessionEpoch !== requestedSessionId) {
                     let epochReady = false;
                     if (scoringEndedSession) {
@@ -7902,7 +7934,15 @@
                         return;
                     }
 
-                    const previousAction = Number(lastActionTimestamp) || Number(tournamentStartTimestamp) || now;
+                    // Use the latest committed score timestamp from the server's team
+                    // records, not a possibly stale lastActionTimestamp cached before refresh.
+                    const remoteLastScoreAt = remoteTeams.reduce((latest, remoteTeam) =>
+                        Math.max(latest, normalizeHistoryTimestamp(remoteTeam && remoteTeam.lastClickTime)), 0);
+                    const previousAction = Math.max(
+                        normalizeHistoryTimestamp(tournamentStartTimestamp),
+                        remoteLastScoreAt,
+                        normalizeHistoryTimestamp(lastActionTimestamp)
+                    ) || now;
                     const intervalMinutes = Math.max(0.5, Math.round((now - previousAction) / 30000) / 2);
                     const winnerName = String(winner.name || '');
                     const loserName = String(loser.name || '');
@@ -7988,7 +8028,7 @@
                     // End Match is a frozen report view, but a deliberate post-end
                     // correction must update the same session archive on every phone.
                     if (!lastEndedChampionSnapshot || String(lastEndedChampionSnapshot.sessionId) !== requestedSessionId) {
-                        lastEndedChampionSnapshot = { sessionId: requestedSessionId, startedAt: Number(tournamentStartTimestamp)||null, endedAt: Date.now(), teams: wesmaDeepClone(teams), totalPlays: calculateTotalPlays(), totalMatches: Math.floor(calculateTotalPlays()/2) };
+                        lastEndedChampionSnapshot = { sessionId: requestedSessionId, startedAt: Number(tournamentStartTimestamp)||null, endedAt: getWesmaServerNow(), teams: wesmaDeepClone(teams), totalPlays: calculateTotalPlays(), totalMatches: Math.floor(calculateTotalPlays()/2) };
                     } else {
                         lastEndedChampionSnapshot.teams = wesmaDeepClone(teams);
                         lastEndedChampionSnapshot.totalPlays = calculateTotalPlays();
@@ -8873,7 +8913,7 @@
 
             autoResetInProgress = true;
             try {
-                const now = Date.now();
+                const now = getWesmaServerNow();
                 const result = await runFirebaseTransaction(dbRef, currentValue => {
                     if (!currentValue || typeof currentValue !== "object") return;
                     const root = wesmaDeepClone(currentValue);
