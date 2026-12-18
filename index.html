@@ -1784,13 +1784,10 @@
         let cooldownInterval = null;
         let isFirebaseConnected = false;
         let dbRef = null;
-        // Do not send any score/team write until this device has received its first
-        // successful authoritative Firebase snapshot. This prevents a stale local
-        // backup or a fast tap during startup from overwriting the shared database.
-        let firebaseInitialSnapshotReceived = false;
-        let firebaseWriteSafetyBlocked = false;
-        let initialLocalTeamsBaseline = null;
-        let initialLocalHistoryBaseline = null;
+        // Scoring is locked until this device has received and decoded the first
+        // authoritative Firebase snapshot (or completed the safe empty-database bootstrap).
+        // LocalStorage is a recovery cache, never proof that shared state is current.
+        let firebaseInitialDataReady = false;
         let editingTeamId = null;
         let tempModalTeamDisabledState = false;
         let currentShareMode = 'text';
@@ -2018,11 +2015,6 @@
         }
 
         loadLocalBackup();
-        // Treat the loaded local backup as a baseline, not as the server truth.
-        // On the first Firebase snapshot only edits made after page load may be
-        // merged back; unchanged stale backup values must never replace Firebase.
-        initialLocalTeamsBaseline = wesmaDeepClone(teams);
-        initialLocalHistoryBaseline = wesmaDeepClone(tournamentHistory);
         renderHeaderTitle();
         render();
 
@@ -2740,10 +2732,6 @@
                     console.warn("Firebase connection state listener unavailable:", connectionStateError);
                 }
                 dbRef.on('value', (snapshot) => {
-                    // The value callback is also invoked for an empty database. Its
-                    // successful arrival is the minimum condition for enabling writes.
-                    const isFirstFirebaseSnapshot = !firebaseInitialSnapshotReceived;
-                    firebaseInitialSnapshotReceived = true;
                     const data = snapshot.val();
                     if (historyPreviewLiveState) {
                         window.historyPreviewPendingRemoteData = data || null;
@@ -2751,7 +2739,6 @@
                     }
                     const normalizedRemoteTeams = normalizeFirebaseTeamList(data && data.teams);
                     if (data && normalizedRemoteTeams.length > 0) {
-                        firebaseWriteSafetyBlocked = false;
                         // Firebase may return a numerically indexed object instead of an array
                         // when its stored list is sparse. Normalize before interpreting it as empty.
                         // Remote Firebase snapshots are authoritative state, never local actions.
@@ -2787,11 +2774,12 @@
                         }
                         const mergedIncomingTeams = teamSyncBase
                             ? mergeChangedTeamSnapshot(incomingTeams, teamSyncBase, wesmaDeepClone(teams))
-                            : (isFirstFirebaseSnapshot
-                                ? mergeChangedTeamSnapshot(incomingTeams, initialLocalTeamsBaseline || [], wesmaDeepClone(teams))
-                                : wesmaDeepClone(incomingTeams));
+                            : wesmaDeepClone(incomingTeams);
                         teamSyncBase = wesmaDeepClone(incomingTeams);
                         teams = mergedIncomingTeams;
+                        // Do not allow scoring or shared writes until the first server
+                        // snapshot has been successfully decoded and adopted.
+                        firebaseInitialDataReady = true;
 
                         const incomingNameOverrides = data.teamNameOverrides && typeof data.teamNameOverrides === 'object'
                             ? wesmaDeepClone(data.teamNameOverrides)
@@ -2811,13 +2799,7 @@
                         historyDeletedKeys = Array.isArray(data.historyDeletedKeys) ? data.historyDeletedKeys : historyDeletedKeys;
                         const firebaseHistory = dedupeHistoryRecords(data.tournamentHistory || []);
                         const localHistory = dedupeHistoryRecords(Array.isArray(tournamentHistory) ? tournamentHistory : []);
-                        // On first load, do not resurrect deleted/old history merely
-                        // because it exists in this phone's stale localStorage copy.
-                        // Keep only history changes made locally since page load.
-                        const localHistoryForMerge = isFirstFirebaseSnapshot &&
-                            JSON.stringify(localHistory) === JSON.stringify(initialLocalHistoryBaseline || [])
-                            ? [] : localHistory;
-                        tournamentHistory = mergeHistoryRecords(firebaseHistory, localHistoryForMerge);
+                        tournamentHistory = mergeHistoryRecords(firebaseHistory, localHistory);
                         globalClickSequence = data.globalClickSequence || 0;
                         isMatchEnded = data.isMatchEnded || false;
                         isTournamentLocked = data.isTournamentLocked || false;
@@ -2862,21 +2844,9 @@
                         refreshScheduledStartUI();
                         checkScheduledMatchStart();
                     } else if (!hasRecoverableFirebaseData(data)) {
-                        // Bootstrap defaults only when this device has no recoverable
-                        // match data either. A stale local backup must not silently become
-                        // the new shared truth if Firebase appears empty after a rules or
-                        // project/configuration mistake.
-                        const localHasRecoverableData = hasRecordedMatchData() ||
-                            (Array.isArray(tournamentHistory) && tournamentHistory.length > 0) ||
-                            !!lastEndedChampionSnapshot;
-                        if (localHasRecoverableData) {
-                            firebaseWriteSafetyBlocked = true;
-                            console.error("Firebase is empty while this device has saved match data. Automatic bootstrap blocked to prevent accidental overwrite.");
-                            showToast("⚠️ Firebase-ൽ ഡാറ്റ ശൂന്യമാണ്, എന്നാൽ ഈ ഫോണിൽ പഴയ ഡാറ്റയുണ്ട്. സുരക്ഷയ്ക്കായി auto-upload തടഞ്ഞു; ഡാറ്റ overwrite ചെയ്തിട്ടില്ല.");
-                            saveLocalBackup();
-                        } else {
-                        firebaseWriteSafetyBlocked = false;
-                        const localSeedTeams = wesmaDeepClone(defaultTeams);
+                        // Bootstrap only a genuinely empty database. Never replace a saved
+                        // History/session root merely because the team list could not be parsed.
+                        const localSeedTeams = wesmaDeepClone(teams);
                         dbRef.child("teams").transaction(current => {
                             if (Array.isArray(current) && current.length > 0) return;
                             return localSeedTeams;
@@ -2886,17 +2856,19 @@
                                 showToast("⚠️ Live Sync failed: Firebase read/write permission പരിശോധിക്കുക.");
                                 return;
                             }
-                            const seededTeams = seedSnapshot && seedSnapshot.val();
-                            if (committed && Array.isArray(seededTeams)) {
+                            const seededTeams = normalizeFirebaseTeamList(seedSnapshot && seedSnapshot.val());
+                            if (seededTeams.length > 0) {
                                 teams = wesmaDeepClone(seededTeams);
                                 teamSyncBase = wesmaDeepClone(seededTeams);
+                                firebaseInitialDataReady = true;
                                 saveLocalBackup();
                                 render();
+                            } else {
+                                firebaseInitialDataReady = false;
+                                showToast("⚠️ Firebase-ൽ നിന്ന് സാധുവായ ടീം ഡാറ്റ ലഭിച്ചിട്ടില്ല. ഡാറ്റ സംരക്ഷിക്കാൻ സ്കോറിംഗ് ലോക്ക് ചെയ്തിരിക്കുന്നു.");
                             }
                         }, false);
-                        }
                     } else {
-                        firebaseWriteSafetyBlocked = true;
                         console.error("Firebase contains saved WESMA data but its team list could not be decoded; bootstrap was blocked to protect existing data.", data);
                         showToast("⚠️ Firebase-ൽ പഴയ ഡാറ്റ കണ്ടെത്തി; ടീം ലിസ്റ്റ് വായിക്കാൻ കഴിഞ്ഞില്ല. ഡാറ്റ overwrite ചെയ്യാതെ സംരക്ഷിച്ചു.");
                     }
@@ -2911,9 +2883,11 @@
                     // with the newly synchronized scores and winner/team names.
                     refreshChampionStatusLive();
                 }, (error) => {
-                    firebaseInitialSnapshotReceived = false;
-                    firebaseWriteSafetyBlocked = true;
                     console.error("Firebase read error:", error);
+                    if (!firebaseInitialDataReady) {
+                        firebaseInitialDataReady = false;
+                        showToast("⚠️ Firebase ഡാറ്റ ലഭിച്ചിട്ടില്ല. നിലവിലുള്ള സ്കോർ സുരക്ഷയ്ക്കായി ലോക്ക് ചെയ്തിരിക്കുന്നു.");
+                    }
                     const code = error && error.code ? error.code : "unknown";
                     showToast("⚠️ Live Sync read error: " + code + ". Firebase Database Rules / connection പരിശോധിക്കുക.");
                     render();
@@ -4495,19 +4469,16 @@
 
         function saveData(extraRootUpdates = {}) {
             if (historyPreviewLiveState) return Promise.resolve(false);
-            if (dbRef && (!firebaseInitialSnapshotReceived || firebaseWriteSafetyBlocked)) {
-                // Preserve this phone's local backup, but never send an unbased write
-                // or write into an empty/unreadable server when local history exists.
-                saveLocalBackup();
-                showToast(!firebaseInitialSnapshotReceived
-                    ? "⏳ Firebase-ൽ നിന്ന് നിലവിലെ ഡാറ്റ ലോഡ് ചെയ്യുകയാണ്. സുരക്ഷയ്ക്കായി ഇപ്പോൾ save തടഞ്ഞു."
-                    : "⚠️ Firebase ഡാറ്റ സുരക്ഷാ പരിശോധന പൂർത്തിയാകാത്തതിനാൽ shared save തടഞ്ഞു. പഴയ ഡാറ്റ overwrite ചെയ്തിട്ടില്ല.");
+            updateMainTopLastDefeatedBar();
+            // Never write a LocalStorage snapshot (or start a Firebase merge) before
+            // this device has adopted the server state. This prevents a stale device
+            // cache from becoming the basis of a shared write after refresh.
+            if (!dbRef || !firebaseInitialDataReady || !isFirebaseConnected) {
+                showToast("⚠️ Firebase ഡാറ്റ ലോഡ്/കണക്ഷൻ സ്ഥിരീകരിച്ചിട്ടില്ല. ഡാറ്റ സുരക്ഷയ്ക്കായി Save തടഞ്ഞു.");
                 return Promise.resolve(false);
             }
             // A team/name edit must not reset the match timing anchor.
             saveLocalBackup();
-            updateMainTopLastDefeatedBar();
-            if (!dbRef) return Promise.resolve(false);
 
             // History is deliberately excluded here: it is written with a Firebase
             // transaction below so simultaneous End Match actions cannot append duplicates.
@@ -7430,7 +7401,7 @@
         }
 
         async function commitScoreMinus(teamId) {
-            if (!dbRef || !isFirebaseConnected) {
+            if (!firebaseInitialDataReady || !dbRef || !isFirebaseConnected) {
                 showToast("⚠️ Firebase connection ഇല്ല. ഡാറ്റ സുരക്ഷയ്ക്കായി സ്കോർ മാറ്റിയിട്ടില്ല.");
                 return;
             }
@@ -7599,6 +7570,10 @@
 
         function handleScoreChange(id, delta) {
             if (historyPreviewLiveState) { showToast("History Special View വായനയ്ക്കു മാത്രമാണ്. RETURN TO LIVE അമർത്തുക."); return; }
+            if (!firebaseInitialDataReady || !dbRef || !isFirebaseConnected) {
+                showToast("⚠️ Firebase-ൽ നിന്നുള്ള നിലവിലെ ഡാറ്റയും Live connection-ഉം സ്ഥിരീകരിച്ചിട്ടില്ല. സ്കോർ മാറ്റിയിട്ടില്ല.");
+                return;
+            }
             if (pendingWinActionInProgress || pendingWinCommitInProgress) return;
             if (isTournamentLocked || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
                 showToast("സ്കോർ രേഖപ്പെടുത്താൻ ആദ്യം START അമർത്തുക."); return;
@@ -7751,6 +7726,12 @@
 
         async function confirmWinAndDefeatedTeam(winningTeamId, defeatedTeamId) {
             if (pendingWinCommitInProgress) return;
+            if (!firebaseInitialDataReady || !dbRef || !isFirebaseConnected) {
+                showToast("⚠️ Firebase-ൽ നിന്നുള്ള നിലവിലെ ഡാറ്റയും Live connection-ഉം സ്ഥിരീകരിച്ചിട്ടില്ല. സ്കോർ ചേർത്തിട്ടില്ല.");
+                pendingWinActionInProgress = false;
+                pendingWinningTeamId = null;
+                return;
+            }
             pendingWinCommitInProgress = true;
 
             const finishPendingWin = () => {
