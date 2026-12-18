@@ -2727,6 +2727,10 @@
                 try {
                     firebase.database().ref(".info/connected").on("value", (snapshot) => {
                         isFirebaseConnected = snapshot.val() === true;
+                        if (isFirebaseConnected && firebaseInitialDataReady) {
+                            applyTouchLockState();
+                            updateStartButtonState();
+                        }
                     });
                 } catch (connectionStateError) {
                     console.warn("Firebase connection state listener unavailable:", connectionStateError);
@@ -2826,10 +2830,18 @@
                             dbRef.child("sessionStartGuard").transaction(current => current || { active: legacyActive, startedAt: tournamentStartTimestamp || null }, () => {}, false);
                             startGuardActive = legacyActive;
                         }
-                        // A device that has passed the DEVICE ADMIN approval gate can join
-                        // the currently running shared match immediately. Do not leave the
-                        // score buttons covered by the local START overlay on every reload.
-                        if (tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded) {
+                        // Restore score access after refresh for BOTH a running session
+                        // and an ended session with a saved champion snapshot. Previously
+                        // the local-only START overlay remained over the score controls
+                        // after End Match, making Plus/Minus taps appear unresponsive.
+                        const hasEndedSessionSnapshot = !!(isMatchEnded && lastEndedChampionSnapshot &&
+                            normalizeHistoryTimestamp(lastEndedChampionSnapshot.sessionId || lastEndedChampionSnapshot.startTimestamp));
+                        if (hasEndedSessionSnapshot) {
+                            const endedEpoch = normalizeHistoryTimestamp(lastEndedChampionSnapshot.sessionId || lastEndedChampionSnapshot.startTimestamp);
+                            if (endedEpoch > 0) tournamentStartTimestamp = endedEpoch;
+                            isTournamentLocked = false;
+                            isLocalStartGateVisible = false;
+                        } else if (tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded) {
                             isLocalStartGateVisible = false;
                         }
                         if (JSON.stringify(tournamentHistory) !== JSON.stringify(firebaseHistory)) {
@@ -3074,9 +3086,10 @@
                         String(log.result || '').toUpperCase() === 'LOSS' &&
                         (matchId ? String(log.matchId || '') === matchId : ((!seq || Number(log.seq) === seq) && normalizeHistoryTimestamp(log.timestamp) === timestamp)) && matchesOpponent(log, winner)
                     );
-                    // The winner's defeatedDetails entry is itself a committed match
-                    // record. A missing paired WIN/LOSS log must not hide that match.
-                    if (!hasWin && !hasLoss && !matchId && !seq && !timestamp) return;
+                    // A winner-side WIN log plus its saved defeatedDetails entry is
+                    // sufficient to show the actual opponent name. Some older records
+                    // were saved before the loser's paired LOSS log was written.
+                    if (!hasWin && !hasLoss) return;
 
                     const matchingWinLog = winnerLogs.find(log => String(log.result || '').toUpperCase() === 'WIN' &&
                         (matchId ? String(log.matchId || '') === matchId : ((!seq || Number(log.seq) === seq) && normalizeHistoryTimestamp(log.timestamp) === timestamp)));
@@ -3184,46 +3197,14 @@
             }
         }
 
-        function getSavedLastDefeatedEvents() {
-            const sourceTeams = (isMatchEnded && lastEndedChampionSnapshot && Array.isArray(lastEndedChampionSnapshot.teams))
-                ? lastEndedChampionSnapshot.teams : (Array.isArray(teams) ? teams : []);
-            const events = [];
-            sourceTeams.forEach(winner => {
-                (Array.isArray(winner && winner.defeatedDetails) ? winner.defeatedDetails : []).forEach(detail => {
-                    if (!detail || !String(detail.name || '').trim()) return;
-                    const timestamp = normalizeHistoryTimestamp(detail.timestamp);
-                    if (!timestamp) return;
-                    const loser = sourceTeams.find(team => team && String(team.id) !== String(winner.id) && (
-                        (detail.teamId != null && String(team.id) === String(detail.teamId)) ||
-                        String(team.name || '').trim() === String(detail.name || '').trim()
-                    ));
-                    events.push({
-                        winner: String(detail.winnerName || winner.name || 'Unknown'),
-                        loser: String(detail.name || (loser && loser.name) || 'Unknown'),
-                        winnerId: winner.id, loserId: loser ? loser.id : (detail.teamId || ''),
-                        matchId: String(detail.matchId || ''), seq: Number(detail.seq) || 0,
-                        timestamp, durationMinutes: Math.max(0, Number(detail.durationMinutes) || 0)
-                    });
-                });
-            });
-            events.sort((a,b) => b.timestamp - a.timestamp || b.seq - a.seq);
-            const seen = new Set();
-            return events.filter(event => {
-                const key = event.matchId || `${event.timestamp}|${event.winnerId}|${event.loserId}`;
-                if (seen.has(key)) return false;
-                seen.add(key); return true;
-            });
-        }
-
         function openLastDefeatedHistoryModal() {
             triggerHapticFeedback([30]);
             const modal = document.getElementById("last-defeated-history-modal");
             const content = document.getElementById("last-defeated-history-content");
             if (!modal || !content) return;
-            const currentEvents = getCurrentSessionLastDefeatedEvents();
-            const events = currentEvents.length ? currentEvents : getSavedLastDefeatedEvents();
+            const events = getCurrentSessionLastDefeatedEvents();
             if (!events.length) {
-                content.innerHTML = `<div class="text-slate-500 italic text-center py-6">No saved match details are available yet.</div>`;
+                content.innerHTML = `<div class="text-slate-500 italic text-center py-6">No completed match in the current live session yet.</div>`;
             } else {
                 content.innerHTML = events.map((event, index) => {
                     const dateText = new Date(event.timestamp).toLocaleString("en-GB", {
@@ -3453,38 +3434,6 @@
             const recoveredDeduped = dedupeMatchHistoryLogs(recovered)
                 .filter(log => log && String(log.opponent || '').trim());
             if (recoveredDeduped.length) return recoveredDeduped;
-
-            // Last-resort display recovery: older saved defeat records sometimes
-            // carry a sessionId that no longer matches the active session marker.
-            // Build the exact Play rows from those durable records instead of showing
-            // an empty Play Details panel while Last Defeated still has the names.
-            const durableRows = [];
-            (Array.isArray(sourceTeam.defeatedDetails) ? sourceTeam.defeatedDetails : []).forEach(detail => {
-                if (!detail || !String(detail.name || '').trim()) return;
-                durableRows.push({
-                    opponent: String(detail.name), opponentId: detail.teamId || null,
-                    matchId: detail.matchId || '', sessionId: detail.sessionId || currentSessionId,
-                    seq: Number(detail.seq) || 0, timestamp: detail.timestamp,
-                    result: 'WIN', durationMinutes: Math.max(0, Number(detail.durationMinutes) || 0)
-                });
-            });
-            sessionTeams.forEach(other => {
-                if (!other || String(other.id) === String(sourceTeam.id)) return;
-                (Array.isArray(other.defeatedDetails) ? other.defeatedDetails : []).forEach(detail => {
-                    const sameLoser = (detail && detail.teamId != null && String(detail.teamId) === String(sourceTeam.id)) ||
-                        (detail && detail.teamId == null && String(detail.name || '').trim() === String(sourceTeam.name || '').trim());
-                    if (!sameLoser) return;
-                    durableRows.push({
-                        opponent: String(detail.winnerName || other.name || '').trim(), opponentId: other.id,
-                        matchId: detail.matchId || '', sessionId: detail.sessionId || currentSessionId,
-                        seq: Number(detail.seq) || 0, timestamp: detail.timestamp,
-                        result: 'LOSS', durationMinutes: Math.max(0, Number(detail.durationMinutes) || 0)
-                    });
-                });
-            });
-            const durableDeduped = dedupeMatchHistoryLogs(durableRows)
-                .filter(log => log && String(log.opponent || '').trim());
-            if (durableDeduped.length) return durableDeduped;
 
             // Final legacy compatibility: if a very old record has only counters,
             // do NOT fabricate an opponent or duration. Returning empty here makes
@@ -4362,11 +4311,20 @@
                         remoteTeam[key] = wesmaDeepClone(localValue);
                     }
                 });
-                // Scores are independently persisted counters. History logs may be
-                // incomplete on older devices; never recalculate and thereby erase
-                // committed wins/losses merely because one side's detail row is absent.
-                // The three-way counter delta above safely merges concurrent + / - actions.
-                remoteTeam.matchHistoryLog = dedupeMatchHistoryLogs(remoteTeam.matchHistoryLog || []);
+                // Once match-history records exist, they are the source of truth for
+                // W/L/Played/time. Recompute these derived totals from the merged unique
+                // logs so a local Firebase value event cannot add the same score twice.
+                const hasMatchHistoryEvidence = [baseTeam, localTeam, remoteTeam].some(source =>
+                    Array.isArray(source && source.matchHistoryLog) && source.matchHistoryLog.length > 0
+                );
+                if (hasMatchHistoryEvidence) {
+                    const scoredLogs = dedupeMatchHistoryLogs(Array.isArray(remoteTeam.matchHistoryLog) ? remoteTeam.matchHistoryLog : [])
+                        .filter(log => log && ['WIN', 'LOSS'].includes(String(log.result || '').toUpperCase()));
+                    remoteTeam.matchHistoryLog = dedupeMatchHistoryLogs(remoteTeam.matchHistoryLog || []);
+                    remoteTeam.wins = scoredLogs.filter(log => String(log.result || '').toUpperCase() === 'WIN').length;
+                    remoteTeam.losses = scoredLogs.filter(log => String(log.result || '').toUpperCase() === 'LOSS').length;
+                    remoteTeam.totalTimeSpentMinutes = scoredLogs.reduce((sum, log) => sum + Math.max(0, Number(log.durationMinutes) || 0), 0);
+                }
                 remoteTeam.played = Math.max(0, Number(remoteTeam.wins) || 0) + Math.max(0, Number(remoteTeam.losses) || 0);
             });
 
