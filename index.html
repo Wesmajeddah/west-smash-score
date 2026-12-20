@@ -1777,6 +1777,17 @@
         // This is local-only; the shared tournament state remains in Firebase.
         let isLocalStartGateVisible = true;
         let autoResetInterval = null;
+        // Link presence is independent from tournament timing. A page counts as
+        // actively used only while it has recent user interaction.
+        const WESMA_LINK_INACTIVITY_MS = 6 * 60 * 60 * 1000;
+        const WESMA_LINK_IDLE_MS = 2 * 60 * 1000;
+        let wesmaPresenceKey = null;
+        let wesmaPresenceRef = null;
+        let wesmaPresenceIdleTimer = null;
+        let wesmaPresenceLastWriteAt = 0;
+        let wesmaPresenceStarted = false;
+        let wesmaLastInteractionAt = 0;
+        let wesmaPresenceCheckInProgress = false;
         let autoResetInProgress = false;
         let scheduledMatchStartAt = null;
         let scheduledStartCheckInProgress = false;
@@ -1784,15 +1795,9 @@
         let cooldownInterval = null;
         let isFirebaseConnected = false;
         let dbRef = null;
-        // Firebase's server offset keeps session timestamps consistent across phones
-        // even when individual device clocks differ. Until the first offset arrives,
-        // the helper safely falls back to the device clock.
         let wesmaServerTimeOffset = 0;
         let wesmaServerTimeOffsetReady = false;
-
-        function getWesmaServerNow() {
-            return Date.now() + (wesmaServerTimeOffsetReady ? wesmaServerTimeOffset : 0);
-        }
+        function getWesmaServerNow() { return Date.now() + (wesmaServerTimeOffsetReady ? wesmaServerTimeOffset : 0); }
         // Scoring is locked until this device has received and decoded the first
         // authoritative Firebase snapshot (or completed the safe empty-database bootstrap).
         // LocalStorage is a recovery cache, never proof that shared state is current.
@@ -2519,12 +2524,9 @@
                     await dbRef.update({
                         tournamentStartTimestamp: sharedStartedAt,
                         lastActionTimestamp: sharedStartedAt,
+                        isMatchEnded: scoringEndedSession,
                         isTournamentLocked: false,
                         globalClickSequence: 0,
-                        // START always opens a fresh, active scoring state. The
-                        // scoringEndedSession variable belongs to the win-confirmation
-                        // function and is not in scope here.
-                        isMatchEnded: false,
                         lastActionSnapshot: null,
                         lastActionDescription: "",
                         undoHistoryStack: [],
@@ -2739,16 +2741,15 @@
                 try {
                     firebase.database().ref(".info/connected").on("value", (snapshot) => {
                         isFirebaseConnected = snapshot.val() === true;
-                    });
-                    firebase.database().ref(".info/serverTimeOffset").on("value", (snapshot) => {
-                        const offset = Number(snapshot.val());
-                        if (Number.isFinite(offset)) {
-                            wesmaServerTimeOffset = offset;
-                            wesmaServerTimeOffsetReady = true;
-                            refreshLiveTimerDisplay();
+                        if (isFirebaseConnected) {
+                            registerWesmaLinkPresence().catch(error => console.error("WESMA presence setup failed:", error));
+                        } else {
+                            wesmaPresenceStarted = false;
                         }
-                    }, (error) => {
-                        console.warn("Firebase server clock offset unavailable; using device clock.", error);
+                    });
+                    firebase.database().ref(".info/serverTimeOffset").on("value", snapshot => {
+                        const offset = Number(snapshot.val());
+                        if (Number.isFinite(offset)) { wesmaServerTimeOffset = offset; wesmaServerTimeOffsetReady = true; refreshLiveTimerDisplay(); }
                     });
                 } catch (connectionStateError) {
                     console.warn("Firebase connection state listener unavailable:", connectionStateError);
@@ -2840,16 +2841,8 @@
                             // An inactive reset guard must never resurrect an old session.
                             if (startGuardActive && activeEpochNumber > 0) {
                                 tournamentStartTimestamp = activeEpochNumber;
-                            } else if (data.isTournamentLocked === true) {
-                                // A locked/reset state has no active scoring epoch.
+                            } else if (data.isTournamentLocked === true || data.isMatchEnded === true) {
                                 tournamentStartTimestamp = null;
-                            } else if (data.isMatchEnded === true) {
-                                // Keep the ended session epoch available for intentional
-                                // post-End-Match score corrections, including after refresh.
-                                const endedStart = normalizeHistoryTimestamp(
-                                    data.lastEndedChampionSnapshot && (data.lastEndedChampionSnapshot.startedAt || data.lastEndedChampionSnapshot.sessionId)
-                                ) || normalizeHistoryTimestamp(data.tournamentStartTimestamp);
-                                tournamentStartTimestamp = endedStart || null;
                             }
                         } else if (dbRef) {
                             const legacyActive = !!tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded;
@@ -2859,9 +2852,7 @@
                         // A device that has passed the DEVICE ADMIN approval gate can join
                         // the currently running shared match immediately. Do not leave the
                         // score buttons covered by the local START overlay on every reload.
-                        if (tournamentStartTimestamp && !isTournamentLocked) {
-                            // Ended sessions remain available for authorized score corrections.
-                            // Do not re-cover their score controls after a browser refresh.
+                        if (tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded) {
                             isLocalStartGateVisible = false;
                         }
                         if (JSON.stringify(tournamentHistory) !== JSON.stringify(firebaseHistory)) {
@@ -2930,16 +2921,13 @@
             updateStartButtonState();
             if (autoResetInterval) clearInterval(autoResetInterval);
             refreshScheduledStartUI();
-            // Check both scheduled starts and six-hour inactivity resets from every
-            // connected device. The Firebase root transaction below guarantees that
-            // only one device can perform the shared reset.
             autoResetInterval = setInterval(() => {
                 checkScheduledMatchStart();
-                checkAutoResetAfterInactivity();
-            }, 5000);
+                checkAutoResetAfterInactivity(false);
+            }, 30000);
             setTimeout(() => {
                 checkScheduledMatchStart();
-                checkAutoResetAfterInactivity();
+                checkAutoResetAfterInactivity(false);
             }, 2500);
         }
 
@@ -3950,7 +3938,7 @@
             const rankMap = getStandingRankMap(active);
             const endedAt = isMatchEnded && lastEndedChampionSnapshot && lastEndedChampionSnapshot.endedAt
                 ? lastEndedChampionSnapshot.endedAt
-                : getWesmaServerNow();
+                : Date.now();
 
             window.wesmaChampionPosterState = { winner, ranked, rankMap, endedAt };
             championStatusCanvas = null;
@@ -4102,7 +4090,7 @@
             // Keep the footer compact: date plus the actual session start/end time range.
             wesmaPosterText(ctx,'WESMA BADMINTON CLUB JEDDAH',560,1252,620,28,{color:'gold',font:'Georgia, Times New Roman, serif'});
             const startStamp = Number((isMatchEnded && lastEndedChampionSnapshot && lastEndedChampionSnapshot.startedAt) || tournamentStartTimestamp) || 0;
-            const endStamp = Number(endedAt) || getWesmaServerNow();
+            const endStamp = Number(endedAt) || Date.now();
             const date = startStamp ? new Date(startStamp) : new Date(endStamp);
             const timeOpts = {hour:'numeric',minute:'2-digit',hour12:true};
             const timeRange = startStamp ? `${date.toLocaleTimeString('en-US',timeOpts)} - ${new Date(endStamp).toLocaleTimeString('en-US',timeOpts)}` : 'LIVE';
@@ -4130,7 +4118,7 @@
             const rankMap = getStandingRankMap(active);
             const endedAt = isMatchEnded && lastEndedChampionSnapshot && lastEndedChampionSnapshot.endedAt
                 ? lastEndedChampionSnapshot.endedAt
-                : getWesmaServerNow();
+                : Date.now();
 
             window.wesmaChampionPosterState = { winner, ranked, rankMap, endedAt };
             championStatusCanvas = null;
@@ -4728,16 +4716,15 @@
                 return false;
             }
 
-            const sessionDurationMs = tournamentStartTimestamp ? Math.max(0, getWesmaServerNow() - Number(tournamentStartTimestamp)) : 0;
+            const sessionDurationMs = tournamentStartTimestamp ? Math.max(0, Date.now() - Number(tournamentStartTimestamp)) : 0;
             const totalPlays = Number.isFinite(Number(sourceTotalPlays)) ? Number(sourceTotalPlays) : calculateTotalPlays();
             if (totalPlays === 0 && (!teamsToArchive.some(t => t.wins > 0 || (t.losses || 0) > 0))) return false;
-            // History policy: do not create a permanent session record for a session
-            // shorter than one hour. The live scores remain in Firebase until reset;
-            // reset/auto-reset will archive the session if it has reached one hour.
-            if (sessionDurationMs < 60 * 60 * 1000) return false;
+            // Completed sessions must be archived immediately. End Match is the
+            // authoritative boundary; a short session must never lose its match logs,
+            // Last Defeated details, or per-team PLAY/WIN/LOSS information.
 
             const sessionDurationMins = Math.floor(sessionDurationMs / 60000);
-            const dateStr = new Date(tournamentStartTimestamp || getWesmaServerNow()).toLocaleDateString('en-GB', {
+            const dateStr = new Date(tournamentStartTimestamp || Date.now()).toLocaleDateString('en-GB', {
                 day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
             });
             const record = {
@@ -6518,7 +6505,7 @@
             // History saving is idempotent in savePermanentHistoryToStorage(); the
             // match must still transition to ended and show the End Match interface.
 
-            const endedAt = getWesmaServerNow();
+            const endedAt = Date.now();
             // Freeze a read-only copy for the End Match report/archive. Ending a match
             // must NEVER clear or reset the live main-interface team records: names,
             // PLAY/WIN/LOSS counters, Last Defeated details and matchHistoryLog remain
@@ -6538,7 +6525,7 @@
             };
             isMatchEnded = true;
             startGuardActive = false;
-            if (dbRef) dbRef.child("sessionStartGuard").transaction(current => ({ ...(current || {}), active: false, endedAt: getWesmaServerNow() }), error => { if (error) console.error("Start guard release failed:", error); }, false);
+            if (dbRef) dbRef.child("sessionStartGuard").transaction(current => ({ ...(current || {}), active: false, endedAt: Date.now() }), error => { if (error) console.error("Start guard release failed:", error); }, false);
             updateMatchStatusBadge();
             updateOfficialCombinedSection();
             savePermanentHistoryToStorage(preservedEndMatchTeams, preservedEndMatchPlays);
@@ -6687,6 +6674,15 @@
                         </table>
                     </div>
                 </div>
+                <details id="wesma-cinematic-collapsible" class="mt-3 rounded-xl border border-amber-300/70 bg-slate-950 text-white shadow-lg overflow-hidden">
+                    <summary class="cursor-pointer list-none px-3 py-3 flex items-center justify-between gap-2 select-none">
+                        <span class="flex items-center gap-2 min-w-0"><span class="text-amber-300">✦</span><span class="text-[10px] sm:text-xs font-black tracking-[.16em] text-amber-100">WESMA CINEMATIC FILM</span></span>
+                        <span class="text-[9px] font-bold text-slate-300 shrink-0">TAP TO OPEN <span aria-hidden="true">⌄</span></span>
+                    </summary>
+                    <div id="wesma-cinematic-embed-host" class="border-t border-amber-300/30 bg-black min-h-[180px]">
+                        <div class="p-4 text-center text-[10px] text-slate-300">Open this box to load the six-scene WESMA cinematic film.</div>
+                    </div>
+                </details>
             `;
 
             // Film-only snapshot. The source scoring/history objects are read-only here.
@@ -6695,6 +6691,16 @@
             };
             saveHistorySpecialSnapshots(activeSessionId);
             modal.classList.remove("hidden");
+            const cinematicDetails = document.getElementById("wesma-cinematic-collapsible");
+            if (cinematicDetails) {
+                cinematicDetails.addEventListener("toggle", function onCinematicToggle() {
+                    if (cinematicDetails.open) {
+                        initWesmaCinematicEmbed(activeSessionId);
+                        cinematicDetails.removeEventListener("toggle", onCinematicToggle);
+                    }
+                });
+                if (cinematicDetails.open) initWesmaCinematicEmbed(activeSessionId);
+            }
             finishProcessing = false;
             updateMainTopLastDefeatedBar();
             updateMatchStatusBadge();
@@ -7434,9 +7440,53 @@
             updateStartButtonState();
         }
 
+        async function refreshAuthoritativeLiveSessionBeforeScore() {
+            if (!dbRef || !isFirebaseConnected || !firebaseInitialDataReady) return false;
+            try {
+                const rootSnapshot = await dbRef.once("value");
+                const root = rootSnapshot.val() || {};
+                const guard = root.sessionStartGuard && typeof root.sessionStartGuard === "object" ? root.sessionStartGuard : {};
+                if (guard.active !== true || root.isTournamentLocked === true || root.isMatchEnded === true) return false;
+                const epoch = normalizeHistoryTimestamp(guard.startedAt || guard.sessionId || root.tournamentStartTimestamp);
+                const remoteTeams = normalizeFirebaseTeamList(root.teams);
+                if (!epoch || !remoteTeams.length) return false;
+                const epochText = String(epoch);
+                const allMatch = remoteTeams.every(team => normalizeHistoryTimestamp(team.sessionId) === epoch);
+                if (!allMatch) {
+                    remoteTeamsSessionEpoch = "";
+                    const repaired = await ensureFirebaseTeamsSessionEpoch(epochText);
+                    if (!repaired) return false;
+                } else {
+                    remoteTeamsSessionEpoch = epochText;
+                }
+                // Adopt the latest committed Firebase snapshot before building the
+                // next score transaction; never merge a stale browser cache into it.
+                const freshSnapshot = await dbRef.child("teams").once("value");
+                const freshTeams = normalizeFirebaseTeamList(freshSnapshot.val());
+                if (!freshTeams.length || !freshTeams.every(team => normalizeHistoryTimestamp(team.sessionId) === epoch)) return false;
+                teams = wesmaDeepClone(freshTeams);
+                teamSyncBase = wesmaDeepClone(freshTeams);
+                tournamentStartTimestamp = epoch;
+                lastActionTimestamp = normalizeHistoryTimestamp(root.lastActionTimestamp) || epoch;
+                globalClickSequence = Math.max(0, Number(root.globalClickSequence) || 0);
+                isMatchEnded = false;
+                isTournamentLocked = false;
+                startGuardActive = true;
+                return true;
+            } catch (error) {
+                console.error("Authoritative session refresh before score failed:", error);
+                return false;
+            }
+        }
+
         async function commitScoreMinus(teamId) {
             if (!firebaseInitialDataReady || !dbRef || !isFirebaseConnected) {
                 showToast("⚠️ Firebase connection ഇല്ല. ഡാറ്റ സുരക്ഷയ്ക്കായി സ്കോർ മാറ്റിയിട്ടില്ല.");
+                return;
+            }
+            const sessionReady = await refreshAuthoritativeLiveSessionBeforeScore();
+            if (!sessionReady && !isMatchEnded) {
+                showToast("⚠️ Firebase-ലെ നിലവിലെ LIVE session സ്ഥിരീകരിക്കാനായില്ല. Connection/Rules പരിശോധിക്കുക; സ്കോർ മാറ്റിയിട്ടില്ല.");
                 return;
             }
             const sessionNumber = normalizeHistoryTimestamp(tournamentStartTimestamp);
@@ -7450,8 +7500,6 @@
             let actionSequence = 0;
             const now = getWesmaServerNow();
             try {
-                // Minus actions also re-check the remote session epoch after refresh.
-                remoteTeamsSessionEpoch = "";
                 if (remoteTeamsSessionEpoch !== requestedSessionId) {
                     let epochReady = false;
                     if (isMatchEnded) {
@@ -7769,6 +7817,14 @@
                 return;
             }
             pendingWinCommitInProgress = true;
+            const sessionReady = await refreshAuthoritativeLiveSessionBeforeScore();
+            if (!sessionReady && !isMatchEnded) {
+                pendingWinCommitInProgress = false;
+                pendingWinActionInProgress = false;
+                pendingWinningTeamId = null;
+                showToast("⚠️ Firebase-ലെ നിലവിലെ LIVE session സ്ഥിരീകരിക്കാനായില്ല. Connection/Rules പരിശോധിക്കുക; സ്കോർ ചേർത്തിട്ടില്ല.");
+                return;
+            }
 
             const finishPendingWin = () => {
                 pendingWinCommitInProgress = false;
@@ -7825,7 +7881,7 @@
                     }
 
                     const referenceTime = lastActionTimestamp || tournamentStartTimestamp || now;
-                    const intervalMinutes = Math.max(0.5, Math.round((now - Number(referenceTime)) / 30000) / 2);
+                    const intervalMinutes = Math.max(1, Math.round((now - Number(referenceTime)) / 60000));
                     globalClickSequence = localSeq;
                     const liveSessionId = requestedSessionId;
                     team.matchInterval = intervalMinutes;
@@ -7867,11 +7923,10 @@
                     return;
                 }
 
-                // Reconfirm the authoritative /teams epoch with Firebase before every
-                // score commit. A refreshed phone must never trust only its cached epoch.
-                // If the remote teams are already correct this is a read-only fast path;
-                // otherwise the guarded repair below validates the exact live session.
-                remoteTeamsSessionEpoch = "";
+                // The listener used to normalize sessionId only in its local copy.
+                // Firebase /teams could therefore remain tagged with the previous
+                // session and reject every score. Repair that exact mismatch once,
+                // guarded by the currently active Firebase sessionStartGuard.
                 if (remoteTeamsSessionEpoch !== requestedSessionId) {
                     let epochReady = false;
                     if (scoringEndedSession) {
@@ -7934,16 +7989,8 @@
                         return;
                     }
 
-                    // Use the latest committed score timestamp from the server's team
-                    // records, not a possibly stale lastActionTimestamp cached before refresh.
-                    const remoteLastScoreAt = remoteTeams.reduce((latest, remoteTeam) =>
-                        Math.max(latest, normalizeHistoryTimestamp(remoteTeam && remoteTeam.lastClickTime)), 0);
-                    const previousAction = Math.max(
-                        normalizeHistoryTimestamp(tournamentStartTimestamp),
-                        remoteLastScoreAt,
-                        normalizeHistoryTimestamp(lastActionTimestamp)
-                    ) || now;
-                    const intervalMinutes = Math.max(0.5, Math.round((now - previousAction) / 30000) / 2);
+                    const previousAction = Number(lastActionTimestamp) || Number(tournamentStartTimestamp) || now;
+                    const intervalMinutes = Math.max(1, Math.round((now - previousAction) / 60000));
                     const winnerName = String(winner.name || '');
                     const loserName = String(loser.name || '');
 
@@ -8028,7 +8075,7 @@
                     // End Match is a frozen report view, but a deliberate post-end
                     // correction must update the same session archive on every phone.
                     if (!lastEndedChampionSnapshot || String(lastEndedChampionSnapshot.sessionId) !== requestedSessionId) {
-                        lastEndedChampionSnapshot = { sessionId: requestedSessionId, startedAt: Number(tournamentStartTimestamp)||null, endedAt: getWesmaServerNow(), teams: wesmaDeepClone(teams), totalPlays: calculateTotalPlays(), totalMatches: Math.floor(calculateTotalPlays()/2) };
+                        lastEndedChampionSnapshot = { sessionId: requestedSessionId, startedAt: Number(tournamentStartTimestamp)||null, endedAt: Date.now(), teams: wesmaDeepClone(teams), totalPlays: calculateTotalPlays(), totalMatches: Math.floor(calculateTotalPlays()/2) };
                     } else {
                         lastEndedChampionSnapshot.teams = wesmaDeepClone(teams);
                         lastEndedChampionSnapshot.totalPlays = calculateTotalPlays();
@@ -8633,58 +8680,71 @@
         }
 
         async function resetTournamentStateForNewSession() {
-            // Reset only after Firebase is ready. Never clear local scores first and
-            // then discover that the shared reset could not be committed.
-            if (pendingWinActionInProgress || pendingWinCommitInProgress) {
-                showToast("⚠️ ഒരു സ്കോർ അപ്ഡേറ്റ് പൂർത്തിയാകുന്നതുവരെ Reset കാത്തിരിക്കുന്നു.");
-                return false;
-            }
-            if (!dbRef || !isFirebaseConnected || !firebaseInitialDataReady || navigator.onLine === false) {
-                showToast("⚠️ Firebase connection സ്ഥിരീകരിച്ചിട്ടില്ല. സ്കോറുകൾ സുരക്ഷയ്ക്കായി മാറ്റമില്ലാതെ നിലനിർത്തി.");
-                return false;
-            }
-
+            // Reset only the active session. Saved tournamentHistory is intentionally kept.
+            const preservedNames = { ...teamNameOverrides };
+            teams = JSON.parse(JSON.stringify(defaultTeams));
+            teamNameOverrides = {};
+            teams.forEach(team => {
+                const savedName = preservedNames[String(team.id)];
+                if (savedName) team.name = savedName;
+                teamNameOverrides[String(team.id)] = team.name;
+            });
             const resetAt = Date.now();
             const newSessionId = String(resetAt);
+            // Tag every fresh team with a session epoch. This prevents stale phones
+            // from merging old-session counters back after a reset.
+            teams.forEach(team => {
+                team.sessionId = newSessionId;
+                // Active session = completely clean. History is stored separately in
+                // tournamentHistory and is intentionally NOT touched here.
+                team.wins = 0;
+                team.losses = 0;
+                team.played = 0;
+                team.totalTimeSpentMinutes = 0;
+                team.defeatedDetails = [];
+                team.matchHistoryLog = [];
+                team.lastMatchTime = 0;
+                team.lastClickTime = 0;
+                team.clickOrder = 0;
+                team.matchInterval = 0;
+                team.lastMatchId = null;
+            });
+            // A reset must clear the active-session timestamp. Keeping resetAt here
+            // makes other devices mistake the reset state for a running match.
+            tournamentStartTimestamp = null;
+            lastActionTimestamp = resetAt;
+            globalClickSequence = 0;
+            isMatchEnded = false;
+            lastEndedChampionSnapshot = null;
+            isTournamentLocked = true;
+            isLocalStartGateVisible = true;
+            lastActionSnapshot = null;
+            lastActionDescription = "";
+            undoHistoryStack = [];
+            redoHistoryStack = [];
+            sessionHistorySavedId = null;
+            startGuardActive = false;
+            finishProcessing = false;
+
+            // Paint the cleared state immediately, then wait for the shared Firebase write.
+            saveLocalBackup();
+            updateMatchStatusBadge();
+            updateMainTopLastDefeatedBar();
+            render();
+            applyTouchLockState();
+            updateStartButtonState();
+
             const resetGuard = { active: false, startedAt: null, resetAt, sessionId: newSessionId };
-            try {
-                await firebaseWriteQueue.catch(() => false);
-                const resetResult = await runFirebaseTransaction(dbRef, currentValue => {
-                    if (!currentValue || typeof currentValue !== "object") return;
-                    const root = wesmaDeepClone(currentValue);
-                    const oldTeams = normalizeFirebaseTeamList(root.teams);
-                    if (!oldTeams.length) return;
-
-                    const oldStart = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                    const oldSessionId = oldStart ? String(oldStart) : "";
-                    const totalPlays = oldTeams.reduce((sum, team) =>
-                        sum + Math.max(0, Number(team && team.wins) || 0) + Math.max(0, Number(team && team.losses) || 0), 0);
-                    let history = Array.isArray(root.tournamentHistory)
-                        ? wesmaDeepClone(root.tournamentHistory)
-                        : (root.tournamentHistory && typeof root.tournamentHistory === "object" ? Object.values(root.tournamentHistory) : []);
-                    const deletedKeys = Array.isArray(root.historyDeletedKeys) ? root.historyDeletedKeys : [];
-                    const alreadySaved = oldSessionId && history.some(row => row && String(row.sessionId || row.startTimestamp || row.id || "") === oldSessionId);
-                    const explicitlyDeleted = oldSessionId && deletedKeys.includes(`session:${oldSessionId}`);
-                    // Recover missing History only for sessions that have existed for
-                    // at least one hour. Never duplicate or resurrect an Admin-deleted row.
-                    if (oldStart && totalPlays > 0 && resetAt - oldStart >= 60 * 60 * 1000 && !alreadySaved && !explicitlyDeleted) {
-                        history.unshift(makeEndedSessionHistoryRow(oldSessionId, oldTeams, totalPlays, resetAt));
-                    }
-
-                    const names = root.teamNameOverrides && typeof root.teamNameOverrides === "object"
-                        ? root.teamNameOverrides
-                        : Object.fromEntries(oldTeams.map(team => [String(team.id), team.name]));
-                    const freshTeams = wesmaDeepClone(defaultTeams).map(team => ({
-                        ...team,
-                        name: names[String(team.id)] || team.name,
-                        sessionId: newSessionId
-                    }));
-                    const freshNames = Object.fromEntries(freshTeams.map(team => [String(team.id), team.name]));
-                    return {
-                        ...root,
-                        teams: freshTeams,
-                        teamNameOverrides: freshNames,
-                        tournamentHistory: history,
+            let firebaseSaved = true;
+            if (dbRef) {
+                try {
+                    // Finish earlier queued writes first, then atomically publish the
+                    // fresh teams and reset metadata while preserving saved History.
+                    await firebaseWriteQueue.catch(() => false);
+                    const resetResult = await runFirebaseTransaction(dbRef, current => ({
+                        ...(current && typeof current === "object" ? current : {}),
+                        teams: wesmaDeepClone(teams),
+                        teamNameOverrides: { ...teamNameOverrides },
                         tournamentStartTimestamp: null,
                         lastActionTimestamp: resetAt,
                         globalClickSequence: 0,
@@ -8698,32 +8758,31 @@
                         sessionHistorySavedId: null,
                         scheduledMatchStartAt: null,
                         sessionStartGuard: resetGuard
-                    };
-                });
-
-                if (!resetResult.committed || !resetResult.value || !Array.isArray(resetResult.value.teams)) {
-                    showToast("⚠️ Firebase Reset commit ചെയ്തിട്ടില്ല. നിലവിലെ സ്കോറുകൾ മാറ്റമില്ലാതെ നിലനിർത്തി.");
-                    return false;
+                    }));
+                    firebaseSaved = !!resetResult.committed;
+                    if (firebaseSaved && Array.isArray(resetResult.value && resetResult.value.teams)) {
+                        teamSyncBase = wesmaDeepClone(resetResult.value.teams);
+                        teamNameSyncBase = wesmaDeepClone(resetResult.value.teamNameOverrides || teamNameOverrides);
+                    }
+                } catch (resetError) {
+                    console.error("Atomic new-session reset failed:", resetError);
+                    firebaseSaved = false;
                 }
-                applyAutoResetSnapshot(resetResult.value);
-                showToast("ടൂർണമെന്റ് റീസെറ്റ് ചെയ്തു! പഴയ History സുരക്ഷിതമാണ്. START അമർത്തുക.");
-                return true;
-            } catch (resetError) {
-                console.error("Atomic new-session reset failed:", resetError);
-                showToast("⚠️ Reset പരാജയപ്പെട്ടു. ഡാറ്റ സുരക്ഷയ്ക്കായി നിലവിലെ സ്കോറുകൾ മാറ്റിയിട്ടില്ല.");
+            }
+            if (dbRef && !firebaseSaved) {
+                showToast("⚠️ Reset ഈ ഫോണിൽ മാത്രം നടന്നു; Firebase sync സ്ഥിരീകരിച്ചിട്ടില്ല. കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.");
                 return false;
             }
+            showToast("ടൂർണമെന്റ് റീസെറ്റ് ചെയ്തു! പഴയ History സുരക്ഷിതമാണ്. START അമർത്തുക.");
+            return true;
         }
 
         function applyAutoResetSnapshot(data) {
             if (!data || !Array.isArray(data.teams)) return;
-            teams = wesmaDeepClone(data.teams);
-            teamSyncBase = wesmaDeepClone(teams);
+            teams = data.teams;
             teamNameOverrides = data.teamNameOverrides && typeof data.teamNameOverrides === "object"
-                ? wesmaDeepClone(data.teamNameOverrides)
+                ? data.teamNameOverrides
                 : Object.fromEntries(data.teams.map(team => [String(team.id), team.name]));
-            teamNameSyncBase = wesmaDeepClone(teamNameOverrides);
-            historyDeletedKeys = Array.isArray(data.historyDeletedKeys) ? data.historyDeletedKeys : historyDeletedKeys;
             tournamentHistory = dedupeHistoryRecords(data.tournamentHistory || []);
             tournamentStartTimestamp = data.tournamentStartTimestamp || null;
             lastActionTimestamp = data.lastActionTimestamp || null;
@@ -8731,15 +8790,12 @@
             isMatchEnded = !!data.isMatchEnded;
             isTournamentLocked = data.isTournamentLocked !== false;
             isLocalStartGateVisible = true;
-            lastEndedChampionSnapshot = null;
             lastActionSnapshot = null;
             lastActionDescription = "";
             undoHistoryStack = [];
             redoHistoryStack = [];
             sessionHistorySavedId = data.sessionHistorySavedId || null;
-            scheduledMatchStartAt = data.scheduledMatchStartAt ?? null;
             startGuardActive = false;
-            remoteTeamsSessionEpoch = "";
             saveLocalBackup();
             render();
             updateHistorySummaryText();
@@ -8747,8 +8803,6 @@
             updateMainTopLastDefeatedBar();
             updateStartButtonState();
             applyTouchLockState();
-            startLiveTimer();
-            refreshScheduledStartUI();
         }
 
         function refreshScheduledStartUI() {
@@ -8810,7 +8864,7 @@
             const already = (tournamentHistory || []).some(r =>
                 String(r.sessionId || r.startTimestamp || r.id || "") === sid);
 
-            if (plays > 0 && due - oldStart >= 60 * 60 * 1000 && !already) {
+            if (plays > 0 && !already) {
                 const date = new Date(oldStart).toLocaleString("en-GB", {
                     day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit"
                 });
@@ -8879,9 +8933,9 @@
                 let history = dedupeHistoryRecords(current.tournamentHistory || []);
                 const sid = String(oldStart);
                 const already = history.some(r=>String(r.sessionId||r.startTimestamp||r.id||"")===sid);
-                if (plays > 0 && due - oldStart >= 60 * 60 * 1000 && !already) {
+                if (plays > 0 && !already) {
                     const date = new Date(oldStart).toLocaleString("en-GB",{day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
-                    const rec = {id:sid,sessionId:sid,startTimestamp:sid,date,dateKey:historyDateKey({startTimestamp:sid}),teams:JSON.parse(JSON.stringify(oldTeams)),totalPlays:plays,totalMatches:Math.floor(plays/2),durationMinutes:Math.max(0,Math.floor((due-oldStart)/60000)),durationMs:Math.max(0,due-oldStart)};
+                    const rec = {id:sid,sessionId:sid,startTimestamp:sid,date,dateKey:historyDateKey({startTimestamp:sid}),teams:JSON.parse(JSON.stringify(oldTeams)),totalPlays:plays,totalMatches:Math.floor((plays+0.5)/2),durationMinutes:Math.max(0,Math.floor((due-oldStart)/60000)),durationMs:Math.max(0,due-oldStart)};
                     history = dedupeHistoryRecords([rec,...history]);
                 }
                 const names = current.teamNameOverrides || Object.fromEntries(oldTeams.map(t=>[String(t.id),t.name]));
@@ -8902,99 +8956,139 @@
             },false);
         }
 
-        async function checkAutoResetAfterInactivity() {
-            // Six hours without a committed score/action ends an idle session.
-            // Never reset from a local cache or while Firebase is disconnected: the
-            // shared root transaction is the single authority across all phones.
-            const SIX_HOURS = 6 * 60 * 60 * 1000;
-            const MIN_HISTORY_AGE = 60 * 60 * 1000;
-            if (autoResetInProgress || historyPreviewLiveState || pendingWinActionInProgress || pendingWinCommitInProgress) return;
-            if (!dbRef || !isFirebaseConnected || !firebaseInitialDataReady || navigator.onLine === false) return;
+        function getWesmaPresenceKey() {
+            if (wesmaPresenceKey) return wesmaPresenceKey;
+            const randomPart = Math.random().toString(36).slice(2, 10);
+            wesmaPresenceKey = `tab_${Date.now()}_${randomPart}`;
+            return wesmaPresenceKey;
+        }
 
-            autoResetInProgress = true;
+        async function registerWesmaLinkPresence() {
+            if (!dbRef || !isFirebaseConnected || wesmaPresenceStarted) return;
+            const key = getWesmaPresenceKey();
+            // Before this device announces itself, check whether the previous period
+            // ended with nobody actively using the link for six complete hours.
+            await checkAutoResetAfterInactivity(true);
+            wesmaPresenceRef = dbRef.child("activeLinkUsers").child(key);
+            const rootDisconnect = dbRef.onDisconnect();
+            const disconnectUpdate = {};
+            disconnectUpdate[`activeLinkUsers/${key}`] = null;
+            disconnectUpdate.lastLinkDisconnectAt = firebase.database.ServerValue.TIMESTAMP;
+            await rootDisconnect.update(disconnectUpdate);
+            await wesmaPresenceRef.set({ active: true, connectedAt: firebase.database.ServerValue.TIMESTAMP, lastActiveAt: 0 });
+            wesmaPresenceStarted = true;
+            // A quiet tab becomes inactive; it does not keep the link alive forever.
+            if (wesmaPresenceIdleTimer) clearTimeout(wesmaPresenceIdleTimer);
+            wesmaPresenceIdleTimer = setTimeout(markWesmaPresenceIdle, WESMA_LINK_IDLE_MS);
+        }
+
+        async function markWesmaPresenceIdle() {
+            if (!wesmaPresenceRef || !wesmaPresenceStarted || !isFirebaseConnected) return;
+            try { await wesmaPresenceRef.update({ active: false, becameIdleAt: firebase.database.ServerValue.TIMESTAMP }); }
+            catch (error) { console.warn("Could not mark WESMA tab idle:", error); }
+            checkAutoResetAfterInactivity(false);
+        }
+
+        function recordWesmaLinkUse() {
+            if (!dbRef || !isFirebaseConnected || !wesmaPresenceStarted || historyPreviewLiveState) return;
+            wesmaLastInteractionAt = Date.now();
+            if (wesmaPresenceIdleTimer) clearTimeout(wesmaPresenceIdleTimer);
+            wesmaPresenceIdleTimer = setTimeout(markWesmaPresenceIdle, WESMA_LINK_IDLE_MS);
+            if (wesmaPresenceRef) wesmaPresenceRef.update({ active: true, lastActiveAt: firebase.database.ServerValue.TIMESTAMP }).catch(error => console.warn("Presence activity update failed:", error));
+            const now = Date.now();
+            if (now - wesmaPresenceLastWriteAt > 15000) {
+                wesmaPresenceLastWriteAt = now;
+                dbRef.child("lastLinkActivityAt").set(firebase.database.ServerValue.TIMESTAMP).catch(error => console.warn("Link activity timestamp update failed:", error));
+            }
+        }
+
+        ["pointerdown", "keydown", "input", "change", "touchstart"].forEach(eventName => {
+            document.addEventListener(eventName, recordWesmaLinkUse, { capture: true, passive: true });
+        });
+        window.addEventListener("pagehide", () => {
+            if (wesmaPresenceIdleTimer) clearTimeout(wesmaPresenceIdleTimer);
+            // onDisconnect removes this tab and stamps the final disconnect server-side.
+        });
+
+        async function checkAutoResetAfterInactivity(beforePresenceRegistration = false) {
+            if (!dbRef || !isFirebaseConnected || wesmaPresenceCheckInProgress) return false;
+            wesmaPresenceCheckInProgress = true;
             try {
-                const now = getWesmaServerNow();
                 const result = await runFirebaseTransaction(dbRef, currentValue => {
-                    if (!currentValue || typeof currentValue !== "object") return;
-                    const root = wesmaDeepClone(currentValue);
-                    const currentTeams = normalizeFirebaseTeamList(root.teams);
-                    if (!currentTeams.length) return;
-
-                    const startedAt = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                    // A reset/locked blank state has no active session to expire.
-                    // An explicitly scheduled start takes precedence over inactivity.
-                    if (!startedAt || root.isTournamentLocked === true || Number(root.scheduledMatchStartAt) > 0) return;
-
-                    const sessionId = String(startedAt);
-                    let latestActivity = Math.max(
-                        startedAt,
-                        normalizeHistoryTimestamp(root.lastActionTimestamp),
-                        normalizeHistoryTimestamp(root.lastEndedChampionSnapshot && root.lastEndedChampionSnapshot.endedAt)
+                    if (!currentValue || !Array.isArray(currentValue.teams)) return;
+                    const current = wesmaDeepClone(currentValue);
+                    const users = current.activeLinkUsers && typeof current.activeLinkUsers === "object" ? current.activeLinkUsers : {};
+                    const now = getWesmaServerNow();
+                    const activeUsers = Object.values(users).some(user => user && user.active === true);
+                    if (activeUsers) return;
+                    // A current tab is not registered yet during the pre-registration
+                    // check. A tab already registered must be inactive before reset.
+                    if (!beforePresenceRegistration && wesmaPresenceStarted && wesmaLastInteractionAt && now - wesmaLastInteractionAt < WESMA_LINK_IDLE_MS) return;
+                    const lastUse = Math.max(
+                        normalizeHistoryTimestamp(current.lastLinkActivityAt),
+                        normalizeHistoryTimestamp(current.lastLinkDisconnectAt),
+                        normalizeHistoryTimestamp(current.lastActionTimestamp),
+                        normalizeHistoryTimestamp(current.tournamentStartTimestamp)
                     );
-                    currentTeams.forEach(team => {
-                        latestActivity = Math.max(latestActivity, normalizeHistoryTimestamp(team && team.lastClickTime));
-                        (Array.isArray(team && team.matchHistoryLog) ? team.matchHistoryLog : []).forEach(log => {
-                            latestActivity = Math.max(latestActivity, normalizeHistoryTimestamp(log && log.timestamp));
-                        });
-                        (Array.isArray(team && team.defeatedDetails) ? team.defeatedDetails : []).forEach(detail => {
-                            latestActivity = Math.max(latestActivity, normalizeHistoryTimestamp(detail && detail.timestamp));
-                        });
-                    });
-                    if (!latestActivity || now - latestActivity < SIX_HOURS) return;
-
-                    const totalPlays = currentTeams.reduce((sum, team) =>
-                        sum + Math.max(0, Number(team && team.wins) || 0) + Math.max(0, Number(team && team.losses) || 0), 0);
-                    let history = Array.isArray(root.tournamentHistory)
-                        ? wesmaDeepClone(root.tournamentHistory)
-                        : (root.tournamentHistory && typeof root.tournamentHistory === "object" ? Object.values(root.tournamentHistory) : []);
-                    const deletedKeys = Array.isArray(root.historyDeletedKeys) ? root.historyDeletedKeys : [];
-                    const historyAlreadySaved = history.some(row => row && String(row.sessionId || row.startTimestamp || row.id || "") === sessionId);
-                    const explicitlyDeleted = deletedKeys.includes(`session:${sessionId}`);
-                    // Do not create a short-session History record. For sessions at
-                    // least one hour old, recover a missing snapshot before clearing.
-                    if (totalPlays > 0 && now - startedAt >= MIN_HISTORY_AGE && !historyAlreadySaved && !explicitlyDeleted) {
-                        history.unshift(makeEndedSessionHistoryRow(sessionId, currentTeams, totalPlays, now));
+                    if (!lastUse || now - lastUse < WESMA_LINK_INACTIVITY_MS) return;
+                    // Recheck presence inside the root transaction: no active tab may
+                    // be present at the exact commit point. Preserve immutable History.
+                    if (Object.values(current.activeLinkUsers || {}).some(user => user && user.active === true)) return;
+                    const oldTeams = normalizeFirebaseTeamList(current.teams);
+                    const plays = oldTeams.reduce((sum, team) => sum + Math.max(0, Number(team.wins) || 0) + Math.max(0, Number(team.losses) || 0), 0);
+                    const oldStart = normalizeHistoryTimestamp(current.tournamentStartTimestamp)
+                        || normalizeHistoryTimestamp(current.sessionStartGuard && current.sessionStartGuard.startedAt);
+                    let history = dedupeHistoryRecords(current.tournamentHistory || []);
+                    const sessionId = String(oldStart || lastUse);
+                    const alreadySaved = history.some(row => String(row.sessionId || row.id || row.startTimestamp || "") === sessionId);
+                    if (plays > 0 && oldStart && !alreadySaved) {
+                        history = dedupeHistoryRecords([makeEndedSessionHistoryRow(sessionId, oldTeams, plays, now), ...history]);
                     }
-
-                    const names = root.teamNameOverrides && typeof root.teamNameOverrides === "object"
-                        ? root.teamNameOverrides
-                        : Object.fromEntries(currentTeams.map(team => [String(team.id), team.name]));
-                    const resetAt = now;
+                    const names = current.teamNameOverrides && typeof current.teamNameOverrides === "object"
+                        ? current.teamNameOverrides : Object.fromEntries(oldTeams.map(team => [String(team.id), team.name]));
+                    const resetEpoch = String(now);
                     const freshTeams = wesmaDeepClone(defaultTeams).map(team => ({
                         ...team,
                         name: names[String(team.id)] || team.name,
-                        sessionId: String(resetAt)
+                        sessionId: resetEpoch,
+                        wins: 0, losses: 0, played: 0, totalTimeSpentMinutes: 0,
+                        defeatedDetails: [], matchHistoryLog: [], lastMatchTime: 0,
+                        lastClickTime: 0, clickOrder: 0, matchInterval: 0, lastMatchId: null
                     }));
-                    const freshNames = Object.fromEntries(freshTeams.map(team => [String(team.id), team.name]));
                     return {
-                        ...root,
+                        ...current,
                         teams: freshTeams,
-                        teamNameOverrides: freshNames,
+                        teamNameOverrides: Object.fromEntries(freshTeams.map(team => [String(team.id), team.name])),
                         tournamentHistory: history,
                         tournamentStartTimestamp: null,
-                        lastActionTimestamp: resetAt,
+                        lastActionTimestamp: now,
+                        lastLinkActivityAt: null,
+                        lastLinkDisconnectAt: now,
                         globalClickSequence: 0,
                         isMatchEnded: false,
                         isTournamentLocked: true,
                         lastEndedChampionSnapshot: null,
                         lastActionSnapshot: null,
                         lastActionDescription: "",
-                        undoHistoryStack: [],
-                        redoHistoryStack: [],
+                        undoHistoryStack: [], redoHistoryStack: [],
                         sessionHistorySavedId: null,
                         scheduledMatchStartAt: null,
-                        sessionStartGuard: { active: false, startedAt: null, resetAt, sessionId: String(resetAt) }
+                        sessionStartGuard: { active: false, startedAt: null, resetAt: now, sessionId: resetEpoch },
+                        activeLinkUsers: users
                     };
                 });
-
-                if (result.committed && result.value && Array.isArray(result.value.teams)) {
-                    applyAutoResetSnapshot(result.value);
-                    showToast("⏰ 6 മണിക്കൂർ പ്രവർത്തനമില്ലാത്തതിനാൽ സെഷൻ സുരക്ഷിതമായി റീസെറ്റ് ചെയ്തു. പഴയ History നിലനിർത്തി.");
+                if (result && result.committed && result.value) {
+                    const data = result.value;
+                    applyAutoResetSnapshot(data);
+                    showToast("⏰ ആറു മണിക്കൂർ ലിങ്ക് ഉപയോഗമില്ലാത്തതിനാൽ Auto Reset ചെയ്തു. പഴയ History സംരക്ഷിച്ചിട്ടുണ്ട്.");
+                    return true;
                 }
+                return false;
             } catch (error) {
-                console.error("Six-hour inactivity reset check failed:", error);
+                console.error("WESMA inactivity reset check failed:", error);
+                return false;
             } finally {
-                autoResetInProgress = false;
+                wesmaPresenceCheckInProgress = false;
             }
         }
 
