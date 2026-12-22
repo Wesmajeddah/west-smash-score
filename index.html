@@ -1529,10 +1529,7 @@
             <div id="finish-match-modal-content" class="p-3.5 space-y-2.5 overflow-y-auto flex-1 text-xs pb-4"></div>
         </div>
         <div class="w-full max-w-md grid grid-cols-[1fr_1fr] gap-2 shrink-0">
-            <div class="flex min-w-0 rounded-xl border border-[#d4af37] bg-[#fff7dc] shadow overflow-hidden">
-                <button type="button" onclick="openChampionsFromFinish()" class="flex-1 min-w-0 text-[#5c4033] font-black text-[10px] py-3">🏆 CHAMPIONS</button>
-                <button type="button" onclick="openWesmaChampionsInfo()" aria-label="Champions Info: music and video download" title="Champions Info" class="w-10 shrink-0 border-l border-[#d4af37] text-[#5c4033] font-black text-sm">ⓘ</button>
-            </div>
+            <button type="button" onclick="openChampionsFromFinish()" class="min-w-0 rounded-xl border border-[#d4af37] bg-[#fff7dc] text-[#5c4033] font-black text-[10px] py-3 shadow">🏆 CHAMPIONS</button>
             <button type="button" onclick="openCombinedFromFinish()" class="rounded-xl border border-[#8c6239] bg-[#8c6239] text-white font-black text-[10px] py-3 shadow">📊 COMBINED REPORT</button>
         </div>
     </div>
@@ -6680,7 +6677,7 @@
                 <details id="wesma-cinematic-collapsible" class="mt-3 rounded-xl border border-amber-300/70 bg-slate-950 text-white shadow-lg overflow-hidden">
                     <summary class="cursor-pointer list-none px-3 py-2 flex items-center justify-between gap-2 select-none">
                         <span class="flex items-center gap-2 min-w-0"><span class="text-amber-300">✦</span><span class="text-[10px] sm:text-xs font-black tracking-[.16em] text-amber-100">CHAMPIONS</span></span>
-                        <span class="text-[9px] font-bold text-slate-300 shrink-0">CHAMPIONS DETAILS <span aria-hidden="true">⌄</span></span>
+                        <span class="flex items-center gap-2 shrink-0"><button type="button" onclick="event.preventDefault();event.stopPropagation();openWesmaChampionsInfo();" aria-label="Champions Info: music and video download" title="Champions Info" class="w-7 h-7 rounded-full border border-amber-300/70 bg-slate-900 text-amber-200 font-black text-sm">ⓘ</button><span class="text-[9px] font-bold text-slate-300">DETAILS ⌄</span></span>
                     </summary>
                     <div id="wesma-cinematic-embed-host" class="border-t border-amber-300/30 bg-black min-h-[180px]">
                         <div class="p-4 text-center text-[10px] text-slate-300">Champions video, music and download controls.</div>
@@ -8696,108 +8693,65 @@
         }
 
         async function resetTournamentStateForNewSession() {
-            // Reset only the active session. Saved tournamentHistory is intentionally kept.
-            const preservedNames = { ...teamNameOverrides };
-            // Reset the active counters without replacing the roster. Custom teams,
-            // enabled/disabled state, and team-specific settings must survive Reset.
-            const rosterToReset = Array.isArray(teams) && teams.length ? wesmaDeepClone(teams) : wesmaDeepClone(defaultTeams);
-            teams = rosterToReset;
-            teamNameOverrides = {};
-            teams.forEach(team => {
-                const savedName = preservedNames[String(team.id)];
-                if (savedName) team.name = savedName;
-                teamNameOverrides[String(team.id)] = team.name;
-            });
-            const resetAt = Date.now();
-            const newSessionId = String(resetAt);
-            // Tag every fresh team with a session epoch. This prevents stale phones
-            // from merging old-session counters back after a reset.
-            teams.forEach(team => {
-                team.sessionId = newSessionId;
-                // Active session = completely clean. History is stored separately in
-                // tournamentHistory and is intentionally NOT touched here.
-                team.wins = 0;
-                team.losses = 0;
-                team.played = 0;
-                team.totalTimeSpentMinutes = 0;
-                team.defeatedDetails = [];
-                team.matchHistoryLog = [];
-                team.lastMatchTime = 0;
-                team.lastClickTime = 0;
-                team.clickOrder = 0;
-                team.matchInterval = 0;
-                team.lastMatchId = null;
-            });
-            // A reset must clear the active-session timestamp. Keeping resetAt here
-            // makes other devices mistake the reset state for a running match.
-            tournamentStartTimestamp = null;
-            lastActionTimestamp = resetAt;
-            globalClickSequence = 0;
-            isMatchEnded = false;
-            lastEndedChampionSnapshot = null;
-            isTournamentLocked = true;
-            isLocalStartGateVisible = true;
-            lastActionSnapshot = null;
-            lastActionDescription = "";
-            undoHistoryStack = [];
-            redoHistoryStack = [];
-            sessionHistorySavedId = null;
-            startGuardActive = false;
-            finishProcessing = false;
-
-            // Paint the cleared state immediately, then wait for the shared Firebase write.
-            saveLocalBackup();
-            updateMatchStatusBadge();
-            updateMainTopLastDefeatedBar();
-            render();
-            applyTouchLockState();
-            updateStartButtonState();
-
-            const resetGuard = { active: false, startedAt: null, resetAt, sessionId: newSessionId };
-            let firebaseSaved = true;
-            if (dbRef) {
-                try {
-                    // Finish earlier queued writes first, then atomically publish the
-                    // fresh teams and reset metadata while preserving saved History.
-                    await firebaseWriteQueue.catch(() => false);
-                    const resetResult = await runFirebaseTransaction(dbRef, current => ({
-                        ...(current && typeof current === "object" ? current : {}),
-                        teams: wesmaDeepClone(teams),
-                        teamNameOverrides: { ...teamNameOverrides },
-                        tournamentStartTimestamp: null,
-                        lastActionTimestamp: resetAt,
-                        globalClickSequence: 0,
-                        isMatchEnded: false,
-                        isTournamentLocked: true,
-                        lastEndedChampionSnapshot: null,
-                        lastActionSnapshot: null,
-                        lastActionDescription: "",
-                        undoHistoryStack: [],
-                        redoHistoryStack: [],
-                        sessionHistorySavedId: null,
-                        scheduledMatchStartAt: null,
-                        sessionStartGuard: resetGuard
-                    }));
-                    firebaseSaved = !!resetResult.committed;
-                    if (firebaseSaved && Array.isArray(resetResult.value && resetResult.value.teams)) {
-                        teamSyncBase = wesmaDeepClone(resetResult.value.teams);
-                        teamNameSyncBase = wesmaDeepClone(resetResult.value.teamNameOverrides || teamNameOverrides);
-                    }
-                } catch (resetError) {
-                    console.error("Atomic new-session reset failed:", resetError);
-                    firebaseSaved = false;
-                    const code = String(resetError && resetError.code || "unknown");
-                    if (code.includes("permission_denied") || code.includes("PERMISSION_DENIED")) {
-                        showToast("⚠️ Reset പരാജയപ്പെട്ടു: Firebase Rules-ൽ wesma_badminton_scores_v135 read/write permission അനുവദിച്ചിട്ടില്ല.");
-                    }
-                }
-            }
-            if (dbRef && !firebaseSaved) {
-                showToast("⚠️ Reset ഈ ഫോണിൽ മാത്രം നടന്നു; Firebase sync സ്ഥിരീകരിച്ചിട്ടില്ല. കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.");
+            // Never clear the screen optimistically: commit the authoritative reset first.
+            // This prevents the next Firebase snapshot from restoring the old counters.
+            if (!dbRef || !isFirebaseConnected || navigator.onLine === false) {
+                showToast("⚠️ Reset നടന്നില്ല: Firebase connection ലഭ്യമല്ല. കണക്ഷൻ വന്നശേഷം വീണ്ടും ശ്രമിക്കുക.");
                 return false;
             }
-            showToast("ടൂർണമെന്റ് റീസെറ്റ് ചെയ്തു! പഴയ History സുരക്ഷിതമാണ്. START അമർത്തുക.");
-            return true;
+            const resetAt = getWesmaServerNow();
+            const newSessionId = String(resetAt);
+            const localRoster = wesmaDeepClone(Array.isArray(teams) && teams.length ? teams : defaultTeams);
+            const localNames = { ...teamNameOverrides };
+            const resetGuard = { active: false, startedAt: null, resetAt, sessionId: newSessionId };
+            try {
+                // Drain queued score writes before the atomic reset transaction.
+                const queuedOk = await firebaseWriteQueue.catch(() => false);
+                if (queuedOk === false) throw new Error("Pending Firebase writes did not finish");
+                const resetResult = await runFirebaseTransaction(dbRef, currentValue => {
+                    const current = currentValue && typeof currentValue === "object" ? currentValue : {};
+                    const sourceTeams = Array.isArray(current.teams) && current.teams.length
+                        ? wesmaDeepClone(current.teams) : wesmaDeepClone(localRoster);
+                    const names = current.teamNameOverrides && typeof current.teamNameOverrides === "object"
+                        ? current.teamNameOverrides : localNames;
+                    const freshTeams = sourceTeams.map(team => {
+                        const name = names[String(team.id)] || localNames[String(team.id)] || team.name;
+                        return { ...team, name, sessionId: newSessionId, wins: 0, losses: 0, played: 0,
+                            totalTimeSpentMinutes: 0, defeatedDetails: [], matchHistoryLog: [],
+                            lastMatchTime: 0, lastClickTime: 0, clickOrder: 0, matchInterval: 0, lastMatchId: null };
+                    });
+                    return { ...current, teams: freshTeams,
+                        teamNameOverrides: Object.fromEntries(freshTeams.map(team => [String(team.id), team.name])),
+                        tournamentStartTimestamp: null, lastActionTimestamp: resetAt, lastLinkActivityAt: null,
+                        lastLinkDisconnectAt: resetAt, globalClickSequence: 0, isMatchEnded: false,
+                        isTournamentLocked: true, lastEndedChampionSnapshot: null, lastActionSnapshot: null,
+                        lastActionDescription: "", undoHistoryStack: [], redoHistoryStack: [],
+                        sessionHistorySavedId: null, scheduledMatchStartAt: null, sessionStartGuard: resetGuard };
+                });
+                if (!resetResult || !resetResult.committed || !resetResult.value || !Array.isArray(resetResult.value.teams)) {
+                    throw new Error("Firebase did not commit the reset transaction");
+                }
+                // Apply only the exact committed snapshot returned by Firebase.
+                applyAutoResetSnapshot(resetResult.value);
+                teamSyncBase = wesmaDeepClone(resetResult.value.teams);
+                teamNameSyncBase = wesmaDeepClone(resetResult.value.teamNameOverrides || {});
+                tournamentHistory = dedupeHistoryRecords(resetResult.value.tournamentHistory || []);
+                lastEndedChampionSnapshot = null;
+                startGuardActive = false;
+                finishProcessing = false;
+                saveLocalBackup();
+                showToast("ടൂർണമെന്റ് റീസെറ്റ് ചെയ്തു! പഴയ History സുരക്ഷിതമാണ്. START അമർത്തുക.");
+                return true;
+            } catch (resetError) {
+                console.error("Atomic new-session reset failed:", resetError);
+                const code = String(resetError && resetError.code || "unknown");
+                if (code.includes("permission_denied") || code.includes("PERMISSION_DENIED")) {
+                    showToast("⚠️ Reset പരാജയപ്പെട്ടു: Firebase Rules-ൽ wesma_badminton_scores_v135-ന് read/write permission ഇല്ല.");
+                } else {
+                    showToast("⚠️ Reset വിജയിച്ചില്ല. Firebase sync സ്ഥിരീകരിച്ചിട്ടില്ല; പഴയ സ്കോർ മാറ്റിയിട്ടില്ല. വീണ്ടും ശ്രമിക്കുക.");
+                }
+                return false;
+            }
         }
 
         function applyAutoResetSnapshot(data) {
@@ -8818,6 +8772,8 @@
             undoHistoryStack = [];
             redoHistoryStack = [];
             sessionHistorySavedId = data.sessionHistorySavedId || null;
+            scheduledMatchStartAt = data.scheduledMatchStartAt || null;
+            lastEndedChampionSnapshot = data.lastEndedChampionSnapshot || null;
             startGuardActive = false;
             saveLocalBackup();
             render();
@@ -9042,7 +8998,11 @@
                     const current = wesmaDeepClone(currentValue);
                     const users = current.activeLinkUsers && typeof current.activeLinkUsers === "object" ? current.activeLinkUsers : {};
                     const now = getWesmaServerNow();
-                    const activeUsers = Object.values(users).some(user => user && user.active === true);
+                    const activeUsers = Object.values(users).some(user => {
+                        if (!user || user.active !== true) return false;
+                        const heartbeat = normalizeHistoryTimestamp(user.lastActiveAt) || normalizeHistoryTimestamp(user.connectedAt);
+                        return heartbeat > 0 && now - heartbeat < WESMA_LINK_IDLE_MS;
+                    });
                     if (activeUsers) return;
                     // A current tab is not registered yet during the pre-registration
                     // check. A tab already registered must be inactive before reset.
@@ -9056,7 +9016,11 @@
                     if (!lastUse || now - lastUse < WESMA_LINK_INACTIVITY_MS) return;
                     // Recheck presence inside the root transaction: no active tab may
                     // be present at the exact commit point. Preserve immutable History.
-                    if (Object.values(current.activeLinkUsers || {}).some(user => user && user.active === true)) return;
+                    if (Object.values(current.activeLinkUsers || {}).some(user => {
+                        if (!user || user.active !== true) return false;
+                        const heartbeat = normalizeHistoryTimestamp(user.lastActiveAt) || normalizeHistoryTimestamp(user.connectedAt);
+                        return heartbeat > 0 && now - heartbeat < WESMA_LINK_IDLE_MS;
+                    })) return;
                     const oldTeams = normalizeFirebaseTeamList(current.teams);
                     const plays = oldTeams.reduce((sum, team) => sum + Math.max(0, Number(team.wins) || 0) + Math.max(0, Number(team.losses) || 0), 0);
                     const oldStart = normalizeHistoryTimestamp(current.tournamentStartTimestamp)
@@ -9103,6 +9067,9 @@
                 if (result && result.committed && result.value) {
                     const data = result.value;
                     applyAutoResetSnapshot(data);
+                    teamSyncBase = wesmaDeepClone(data.teams);
+                    teamNameSyncBase = wesmaDeepClone(data.teamNameOverrides || {});
+                    remoteTeamsSessionEpoch = String(data.teams[0] && data.teams[0].sessionId || "");
                     showToast("⏰ ആറു മണിക്കൂർ ലിങ്ക് ഉപയോഗമില്ലാത്തതിനാൽ Auto Reset ചെയ്തു. പഴയ History സംരക്ഷിച്ചിട്ടുണ്ട്.");
                     return true;
                 }
