@@ -1561,7 +1561,35 @@
                 class="block mx-auto shadow-2xl"
                 width="1122" height="1402"
                 style="width:min(520px,calc(100vw - 12px));height:auto;max-height:calc(100dvh - 64px);aspect-ratio:1122/1402;object-fit:contain;background:#080608;"></canvas>
+            <button type="button" onclick="openWesmaChampionStudio()" aria-label="Champion effects and music" title="Champion effects and music" class="absolute top-3 right-3 z-10 w-10 h-10 rounded-full border border-[#d8ad45] bg-black/80 text-[#ffe6a0] text-lg font-black shadow-lg">i</button>
             <button type="button" onclick="closeChampionStatusModal()" aria-label="Back" class="shrink-0 min-w-[110px] h-9 px-6 rounded-full bg-black/80 border border-[#d8ad45] text-[#ffe6a0] flex items-center justify-center text-[11px] font-black tracking-[0.2em] shadow-lg">BACK</button>
+        </div>
+    </div>
+
+    <!-- WESMA Champions private music/effects studio; isolated from scoring and tournament state. -->
+    <div id="wesma-champion-studio" class="fixed inset-0 z-[130] hidden bg-black/95 backdrop-blur-md overflow-y-auto p-3">
+        <div class="mx-auto w-full max-w-lg rounded-2xl border border-[#b88b38] bg-[#080b12] text-white shadow-2xl overflow-hidden">
+            <div class="flex items-center justify-between px-4 py-3 border-b border-amber-500/30">
+                <div><div class="text-xs font-black tracking-[.22em] text-amber-300">WESMA CHAMPION STUDIO</div><div class="text-[10px] text-slate-400">Music • Thunder • Lightning • Champion reveal</div></div>
+                <button type="button" onclick="closeWesmaChampionStudio()" class="w-8 h-8 rounded-full border border-slate-600 text-slate-200">×</button>
+            </div>
+            <div class="p-3 space-y-3">
+                <canvas id="wesma-film-canvas" width="720" height="1280" class="w-full max-h-[48vh] object-contain rounded-xl bg-black border border-amber-500/20"></canvas>
+                <label class="block text-[10px] font-bold text-amber-200">ADD YOUR MUSIC</label>
+                <input id="wesma-film-audio" type="file" accept="audio/*" class="block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-amber-500 file:px-3 file:py-2 file:text-black file:font-bold"/>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="text-[10px] text-slate-300">START (SECONDS)<input id="wesma-film-start" type="number" min="0" step="0.1" value="0" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-white"/></label>
+                    <label class="text-[10px] text-slate-300">END (SECONDS)<input id="wesma-film-end" type="number" min="0" step="0.1" value="0" class="mt-1 w-full rounded-lg bg-slate-900 border border-slate-700 p-2 text-white"/></label>
+                </div>
+                <div id="wesma-film-shared-status" class="text-[10px] text-slate-400">Choose a song, then set the exact start and end portion.</div>
+                <div class="grid grid-cols-3 gap-2">
+                    <button id="wesma-film-preview" type="button" class="rounded-lg bg-slate-700 py-2 text-[10px] font-bold">PREVIEW</button>
+                    <button id="wesma-film-create" type="button" class="rounded-lg bg-amber-500 py-2 text-[10px] font-black text-black">DOWNLOAD VIDEO</button>
+                    <button id="wesma-film-stop" type="button" class="rounded-lg border border-rose-500/60 py-2 text-[10px] font-bold text-rose-300">STOP</button>
+                </div>
+                <div id="wesma-film-status" class="text-center text-[10px] text-slate-300" aria-live="polite">Select a music file. The exported video is a downloadable WebM file.</div>
+                <p class="text-[9px] leading-relaxed text-slate-500">The export is a WebM video with your selected music portion. It can be shared as a file/document in WhatsApp; direct video compatibility depends on the receiving device and WhatsApp version. Music is used only for this creation unless you separately choose to share it.</p>
+            </div>
         </div>
     </div>
 
@@ -4080,6 +4108,18 @@
             wesmaPosterText(ctx,date.toLocaleDateString('en-GB'),560,1282,300,18,{color:'silver'});
             wesmaPosterText(ctx,timeRange,560,1307,300,17,{color:'silver'});
             championStatusCanvas=canvas;
+        }
+
+        function openWesmaChampionStudio() {
+            const panel=document.getElementById('wesma-champion-studio');
+            if(!panel) return;
+            panel.classList.remove('hidden');
+            initWesmaFilmStudio();
+        }
+        function closeWesmaChampionStudio() {
+            try { wesmaFilmStop(); } catch(e) {}
+            const panel=document.getElementById('wesma-champion-studio');
+            if(panel) panel.classList.add('hidden');
         }
 
         function openChampionsFromFinish() {
@@ -7164,6 +7204,32 @@
             ctx.shadowColor='rgba(240,188,78,.65)';
             ctx.shadowBlur=10;
             ctx.fillText('WESMA CHAMPIONS',W/2,ruleY2+62);
+
+            // Dramatic but non-graphic champion storm: branching lightning and crimson energy sparks.
+            const stormPulse=Math.pow(Math.max(0,Math.sin(t*5.2)),10);
+            if(stormPulse>.015){
+                ctx.save();
+                ctx.globalAlpha=Math.min(.95,stormPulse*1.8);
+                ctx.strokeStyle='#d8efff'; ctx.lineWidth=3.2; ctx.shadowColor='#8ad7ff'; ctx.shadowBlur=24;
+                for(let bolt=0;bolt<3;bolt++){
+                    let x=70+((bolt*251+t*83)%(W-140)), y=0;
+                    ctx.beginPath();ctx.moveTo(x,y);
+                    for(let k=0;k<8;k++){x+=(Math.sin(t*9+bolt*4+k*2)*42);y+=H/8;ctx.lineTo(x,y);}
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+            // Red-gold impact flecks frame the champion name without obscuring it.
+            ctx.save();
+            for(let i=0;i<34;i++){
+                const phase=(t*125+i*71)%(W+160);
+                const x=(i%2?W-phase:phase), y=(i*83+Math.sin(t*2+i)*38)%H;
+                const alpha=.18+.35*Math.abs(Math.sin(t*3+i));
+                ctx.globalAlpha=alpha;
+                ctx.fillStyle=i%3===0?'#ff344d':'#e5a33b';
+                ctx.beginPath();ctx.ellipse(x,y,1.2+(i%3),5+(i%6),Math.sin(t+i),0,Math.PI*2);ctx.fill();
+            }
+            ctx.restore();
 
             // Final soft vignette for a theatrical black finish.
             ctx.globalAlpha=1;
