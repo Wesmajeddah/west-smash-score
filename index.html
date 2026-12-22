@@ -1158,7 +1158,35 @@
             font-size:7px !important;
             line-height:1.1 !important;
         }
-</style>
+
+        /* WESMA End Match compact rally strip and champion export effects */
+        #finish-match-modal-content .dance-stage-container {
+            height:42px !important; min-height:42px !important; max-height:42px !important;
+            margin:2px 0 7px !important; border-radius:10px !important;
+        }
+        #finish-match-modal-content .dance-stage-photo { height:42px !important; min-height:42px !important; object-fit:cover !important; }
+        #finish-match-modal-content .animated-shuttle { font-size:11px !important; width:12px !important; height:12px !important; }
+        #finish-match-modal-content .wesma-champions-box.wesma-export-lightning::after,
+        #finish-match-modal-content .wesma-champions-box.wesma-export-blood::after {
+            content:""; position:absolute; inset:0; pointer-events:none; z-index:5;
+        }
+        #finish-match-modal-content .wesma-champions-box.wesma-export-lightning::after {
+            background:linear-gradient(118deg,transparent 43%,rgba(255,255,255,.96) 47%,rgba(120,205,255,.85) 49%,transparent 54%);
+            background-size:220% 100%; animation:wesmaExportFlash 1.8s linear infinite;
+            mix-blend-mode:screen;
+        }
+        #finish-match-modal-content .wesma-champions-box.wesma-export-blood::after {
+            background:
+              radial-gradient(ellipse at 8% 8%,rgba(190,0,24,.72) 0 2%,transparent 8%),
+              radial-gradient(ellipse at 91% 12%,rgba(190,0,24,.62) 0 2%,transparent 9%),
+              radial-gradient(ellipse at 82% 94%,rgba(190,0,24,.55) 0 2%,transparent 10%),
+              linear-gradient(160deg,transparent 72%,rgba(130,0,18,.28));
+        }
+        @keyframes wesmaExportFlash { from {background-position:120% 0} to {background-position:-120% 0} }
+        #wesma-champions-media-panel { background:#0b1725; color:#f8fafc; border:1px solid #d4af37; }
+        #wesma-champions-media-panel input[type="number"] { color:#111827; background:#fff; border-radius:6px; padding:5px; width:78px; }
+
+    </style>
 </head>
 <body id="master-body-container" class="min-h-screen flex flex-col justify-between items-center p-2 select-none bg-[#fcfbf9] text-[#2c221e]">
 
@@ -1797,7 +1825,14 @@
         let dbRef = null;
         let wesmaServerTimeOffset = 0;
         let wesmaServerTimeOffsetReady = false;
-        function getWesmaServerNow() { return Date.now() + (wesmaServerTimeOffsetReady ? wesmaServerTimeOffset : 0); }
+        let wesmaLastServerNow = 0;
+        // Server-offset refreshes can fluctuate by a few milliseconds. Keep the
+        // displayed clock monotonic so Session Duration can never count backwards.
+        function getWesmaServerNow() {
+            const candidate = Date.now() + (wesmaServerTimeOffsetReady ? wesmaServerTimeOffset : 0);
+            wesmaLastServerNow = Math.max(wesmaLastServerNow, candidate);
+            return wesmaLastServerNow;
+        }
         // Scoring is locked until this device has received and decoded the first
         // authoritative Firebase snapshot (or completed the safe empty-database bootstrap).
         // LocalStorage is a recovery cache, never proof that shared state is current.
@@ -6054,9 +6089,15 @@
             // History snapshot timestamps are the fallback after End Match / reload.
             const endedSnapshot = lastEndedChampionSnapshot && typeof lastEndedChampionSnapshot === "object"
                 ? lastEndedChampionSnapshot : null;
-            const startedAt = normalizeHistoryTimestamp(tournamentStartTimestamp)
+            const activeGuardStart = startGuardActive
+                ? normalizeHistoryTimestamp(tournamentStartTimestamp)
+                : 0;
+            const startedAt = (activeGuardStart && activeGuardStart > 0 ? activeGuardStart : 0)
+                || normalizeHistoryTimestamp(tournamentStartTimestamp)
                 || normalizeHistoryTimestamp(endedSnapshot && (endedSnapshot.startedAt || endedSnapshot.sessionId));
-            const isEnded = !!(isMatchEnded || isTournamentLocked);
+            // A locked/idle tournament is not necessarily an ended match. Only End Match
+            // freezes the clock; the initial START gate must never stop a live session.
+            const isEnded = !!isMatchEnded;
             const endedAt = isEnded
                 ? (normalizeHistoryTimestamp(endedSnapshot && endedSnapshot.endedAt)
                     || normalizeHistoryTimestamp(lastActionTimestamp))
@@ -6674,33 +6715,38 @@
                         </table>
                     </div>
                 </div>
-                <details id="wesma-cinematic-collapsible" class="mt-3 rounded-xl border border-amber-300/70 bg-slate-950 text-white shadow-lg overflow-hidden">
-                    <summary class="cursor-pointer list-none px-3 py-3 flex items-center justify-between gap-2 select-none">
-                        <span class="flex items-center gap-2 min-w-0"><span class="text-amber-300">✦</span><span class="text-[10px] sm:text-xs font-black tracking-[.16em] text-amber-100">WESMA CINEMATIC FILM</span></span>
-                        <span class="text-[9px] font-bold text-slate-300 shrink-0">TAP TO OPEN <span aria-hidden="true">⌄</span></span>
-                    </summary>
-                    <div id="wesma-cinematic-embed-host" class="border-t border-amber-300/30 bg-black min-h-[180px]">
-                        <div class="p-4 text-center text-[10px] text-slate-300">Open this box to load the six-scene WESMA cinematic film.</div>
+                <div class="mt-3 rounded-xl border border-amber-300/70 bg-slate-950 text-white p-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="text-[11px] font-black tracking-widest text-amber-200">🏆 WESMA CHAMPIONS MEDIA</div>
+                        <button type="button" onclick="toggleWesmaChampionsMedia()" aria-label="Champions media options" class="rounded-full border border-amber-300 text-amber-200 w-9 h-9 font-black text-lg">i</button>
                     </div>
-                </details>
+                    <div class="text-[9px] text-slate-300 mt-1">Add a song, choose its clip, apply visual effects, then export and share.</div>
+                </div>
+                <div id="wesma-champions-media-panel" class="hidden mt-2 rounded-xl p-3 space-y-2">
+                    <label class="block text-[10px] font-bold">ADD SONG
+                        <input id="wesma-champions-song" type="file" accept="audio/*" class="block w-full text-[10px] mt-1">
+                    </label>
+                    <audio id="wesma-champions-audio" controls class="w-full h-8"></audio>
+                    <div class="flex flex-wrap items-center gap-2 text-[10px]">
+                        <label>FROM (sec) <input id="wesma-song-start" type="number" min="0" step="0.1" value="0"></label>
+                        <label>TO (sec) <input id="wesma-song-end" type="number" min="0.1" step="0.1" value="15"></label>
+                    </div>
+                    <div class="flex flex-wrap gap-3 text-[10px]">
+                        <label><input id="wesma-effect-lightning" type="checkbox" checked> ⚡ Lightning</label>
+                        <label><input id="wesma-effect-blood" type="checkbox"> 🩸 Blood-splash style</label>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button type="button" onclick="previewWesmaSongClip()" class="rounded-lg bg-slate-700 px-3 py-2 text-[10px] font-bold">PREVIEW SONG</button>
+                        <button type="button" onclick="downloadWesmaChampionImage()" class="rounded-lg bg-amber-400 text-slate-950 px-3 py-2 text-[10px] font-black">DOWNLOAD PHOTO</button>
+                        <button type="button" onclick="createWesmaChampionVideo()" class="rounded-lg bg-emerald-500 text-slate-950 px-3 py-2 text-[10px] font-black">CREATE VIDEO</button>
+                        <button type="button" onclick="shareWesmaChampionMedia()" class="rounded-lg bg-green-600 px-3 py-2 text-[10px] font-black">WHATSAPP SHARE</button>
+                    </div>
+                    <p id="wesma-media-status" class="text-[9px] text-slate-300" aria-live="polite">Select a song to enable trimmed audio preview/video export.</p>
+                </div>
             `;
 
-            // Film-only snapshot. The source scoring/history objects are read-only here.
-            window.wesmaFilmRankings = {
-                first: firstPlaceTeams.map(t => ({name:String(t.name||''),wins:Number(t.wins)||0,losses:Number(t.losses)||0,played:getTeamPlayedCount(t)}))
-            };
             saveHistorySpecialSnapshots(activeSessionId);
             modal.classList.remove("hidden");
-            const cinematicDetails = document.getElementById("wesma-cinematic-collapsible");
-            if (cinematicDetails) {
-                cinematicDetails.addEventListener("toggle", function onCinematicToggle() {
-                    if (cinematicDetails.open) {
-                        initWesmaCinematicEmbed(activeSessionId);
-                        cinematicDetails.removeEventListener("toggle", onCinematicToggle);
-                    }
-                });
-                if (cinematicDetails.open) initWesmaCinematicEmbed(activeSessionId);
-            }
             finishProcessing = false;
             updateMainTopLastDefeatedBar();
             updateMatchStatusBadge();
@@ -8679,6 +8725,169 @@
             window.open(url, '_blank');
         }
 
+
+        // Champions media tools operate only on the rendered champion card.
+        let wesmaChampionAudioUrl = null;
+        let wesmaChampionAudioStopTimer = null;
+        let wesmaChampionAudioGraph = null;
+        function toggleWesmaChampionsMedia() {
+            const panel = document.getElementById("wesma-champions-media-panel");
+            if (panel) panel.classList.toggle("hidden");
+        }
+        function getWesmaChampionCard() {
+            return document.querySelector("#finish-match-modal-content .wesma-champions-box");
+        }
+        function applyWesmaChampionEffects() {
+            const card = getWesmaChampionCard();
+            if (!card) return;
+            card.classList.toggle("wesma-export-lightning", !!document.getElementById("wesma-effect-lightning")?.checked);
+            card.classList.toggle("wesma-export-blood", !!document.getElementById("wesma-effect-blood")?.checked);
+        }
+        function getWesmaSongClip() {
+            const audio = document.getElementById("wesma-champions-audio");
+            const start = Math.max(0, Number(document.getElementById("wesma-song-start")?.value) || 0);
+            const rawEnd = Number(document.getElementById("wesma-song-end")?.value);
+            const end = Number.isFinite(rawEnd) && rawEnd > start ? rawEnd : start + 15;
+            return { audio, start, end };
+        }
+        async function previewWesmaSongClip() {
+            const {audio,start,end} = getWesmaSongClip();
+            const status = document.getElementById("wesma-media-status");
+            if (!audio || !audio.src) { if(status) status.textContent = "Please choose an audio file first."; return; }
+            if (Number.isFinite(audio.duration) && start >= audio.duration) { if(status) status.textContent = "Clip start must be inside the song duration."; return; }
+            const finish = Math.min(end, Number.isFinite(audio.duration) ? audio.duration : end);
+            if (finish <= start) return;
+            clearTimeout(wesmaChampionAudioStopTimer);
+            audio.currentTime = start;
+            try { await audio.play(); } catch(e) { if(status) status.textContent = "Playback was blocked. Tap the audio play control."; return; }
+            wesmaChampionAudioStopTimer = setTimeout(() => audio.pause(), Math.max(0,finish-start)*1000);
+            if(status) status.textContent = `Previewing ${start.toFixed(1)}s – ${finish.toFixed(1)}s.`;
+        }
+        async function renderWesmaChampionCanvas() {
+            const card = getWesmaChampionCard();
+            if (!card || typeof html2canvas !== "function") throw new Error("Champion card capture is unavailable.");
+            applyWesmaChampionEffects();
+            return await html2canvas(card, {scale:2, backgroundColor:null, useCORS:true, logging:false});
+        }
+        async function downloadWesmaChampionImage() {
+            const status = document.getElementById("wesma-media-status");
+            try {
+                const canvas = await renderWesmaChampionCanvas();
+                const blob = await new Promise(resolve => canvas.toBlob(resolve,"image/png"));
+                if (!blob) throw new Error("Image export failed.");
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a"); link.href=url; link.download="WESMA-Champions.png";
+                document.body.appendChild(link); link.click(); link.remove(); setTimeout(()=>URL.revokeObjectURL(url),30000);
+                if(status) status.textContent = "Champion photo downloaded with the selected visual effects.";
+            } catch(error) { console.error("WESMA champion image export:",error); if(status) status.textContent = error.message || "Photo export failed."; }
+        }
+        async function createWesmaChampionVideo() {
+            const status = document.getElementById("wesma-media-status");
+            const {audio,start,end} = getWesmaSongClip();
+            if (!audio || !audio.src) { if(status) status.textContent = "Choose a song before creating the video."; return; }
+            if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) { if(status) status.textContent = "Video export is not supported by this browser. Use Download Photo."; return; }
+            try {
+                const sourceCanvas = await renderWesmaChampionCanvas();
+                const canvas = document.createElement("canvas");
+                canvas.width = sourceCanvas.width; canvas.height = sourceCanvas.height;
+                const ctx = canvas.getContext("2d");
+                const drawBase = () => ctx.drawImage(sourceCanvas,0,0);
+                const lightningOn = !!document.getElementById("wesma-effect-lightning")?.checked;
+                const bloodOn = !!document.getElementById("wesma-effect-blood")?.checked;
+                let animationFrame = 0, animationStart = performance.now();
+                const animate = now => {
+                    drawBase();
+                    const phase = ((now-animationStart)%1800)/1800;
+                    if(lightningOn && phase<0.22) {
+                        ctx.save(); ctx.globalCompositeOperation="screen";
+                        ctx.strokeStyle="rgba(170,225,255,.98)"; ctx.lineWidth=Math.max(3,canvas.width*.008);
+                        ctx.shadowColor="#8bd8ff"; ctx.shadowBlur=28;
+                        ctx.beginPath(); ctx.moveTo(canvas.width*(.18+phase),0);
+                        ctx.lineTo(canvas.width*(.42+phase*.35),canvas.height*.32);
+                        ctx.lineTo(canvas.width*(.34+phase*.4),canvas.height*.58);
+                        ctx.lineTo(canvas.width*(.72-phase*.2),canvas.height);
+                        ctx.stroke(); ctx.restore();
+                    }
+                    if(bloodOn) {
+                        ctx.save(); ctx.fillStyle="rgba(150,0,20,.34)";
+                        for(let i=0;i<7;i++){const x=(i*137+23)%canvas.width;const y=(i*83+19)%canvas.height;ctx.beginPath();ctx.arc(x,y,Math.max(5,canvas.width*.012),0,Math.PI*2);ctx.fill();}
+                        ctx.restore();
+                    }
+                    animationFrame=requestAnimationFrame(animate);
+                };
+                drawBase();
+                const stream = canvas.captureStream(30);
+                let audioStream = null, audioContext = null;
+                try {
+                    if(!wesmaChampionAudioGraph) {
+                        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                        const source = audioContext.createMediaElementSource(audio);
+                        const destination = audioContext.createMediaStreamDestination();
+                        source.connect(destination); source.connect(audioContext.destination);
+                        wesmaChampionAudioGraph = {context:audioContext, stream:destination.stream};
+                    }
+                    audioContext=wesmaChampionAudioGraph.context;
+                    audioStream=wesmaChampionAudioGraph.stream;
+                    audioStream.getAudioTracks().forEach(track=>stream.addTrack(track));
+                } catch(audioError) { console.warn("Audio capture unavailable:",audioError); }
+                const mime = ["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>MediaRecorder.isTypeSupported(t)) || "";
+                const recorder = new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+                const chunks=[];
+                recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+                const finished=new Promise((resolve,reject)=>{
+                    recorder.onerror=()=>reject(new Error("Video recording failed."));
+                    recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType||"video/webm"}));
+                });
+                const clipEnd=Math.min(end,Number.isFinite(audio.duration)?audio.duration:end);
+                if(clipEnd<=start) throw new Error("Choose a valid song start/end range.");
+                audio.currentTime=start;
+                if(audioContext && audioContext.state==="suspended") await audioContext.resume();
+                await audio.play();
+                animationStart=performance.now(); animationFrame=requestAnimationFrame(animate);
+                recorder.start(200);
+                await new Promise(resolve=>setTimeout(resolve,(clipEnd-start)*1000));
+                audio.pause(); cancelAnimationFrame(animationFrame); recorder.stop();
+                const blob=await finished;
+                const url=URL.createObjectURL(blob);
+                const link=document.createElement("a"); link.href=url; link.download="WESMA-Champions-Video.webm";
+                document.body.appendChild(link);link.click();link.remove();
+                if(status) status.textContent="Champion video created and downloaded. Use WhatsApp Share to share the file where supported.";
+                setTimeout(()=>URL.revokeObjectURL(url),60000);
+                stream.getTracks().forEach(t=>t.stop()); if(audioStream)audioStream.getTracks().forEach(t=>t.stop());
+                if(audioContext)audioContext.close().catch(()=>{});
+            } catch(error) { console.error("WESMA champion video export:",error); if(status) status.textContent=error.message||"Video creation failed."; }
+        }
+        async function shareWesmaChampionMedia() {
+            const status=document.getElementById("wesma-media-status");
+            try {
+                const canvas=await renderWesmaChampionCanvas();
+                const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+                if(!blob) throw new Error("Could not prepare champion image.");
+                const file=new File([blob],"WESMA-Champions.png",{type:"image/png"});
+                if(navigator.share && navigator.canShare && navigator.canShare({files:[file]})) {
+                    await navigator.share({files:[file],title:"WESMA Champions",text:"WESMA Badminton Club Champions"});
+                    if(status)status.textContent="Share sheet opened. Select WhatsApp.";
+                } else {
+                    await downloadWesmaChampionImage();
+                    const text=encodeURIComponent("WESMA Badminton Club Champions");
+                    window.open("https://wa.me/?text="+text,"_blank");
+                    if(status)status.textContent="Photo downloaded; WhatsApp opened. Attach the downloaded photo.";
+                }
+            } catch(error) { if(error.name!=="AbortError"){console.error("WESMA share:",error);if(status)status.textContent=error.message||"Sharing failed.";}}
+        }
+        document.addEventListener("change", event => {
+            if(event.target && event.target.id==="wesma-champions-song") {
+                const file=event.target.files && event.target.files[0];
+                const audio=document.getElementById("wesma-champions-audio");
+                if(!file||!audio)return;
+                if(wesmaChampionAudioUrl)URL.revokeObjectURL(wesmaChampionAudioUrl);
+                wesmaChampionAudioUrl=URL.createObjectURL(file);audio.src=wesmaChampionAudioUrl;
+                audio.onloadedmetadata=()=>{const end=document.getElementById("wesma-song-end");if(end)end.value=Math.min(15,audio.duration||15).toFixed(1);};
+                const status=document.getElementById("wesma-media-status");if(status)status.textContent="Song loaded. Set the start and end seconds, then preview or create a video.";
+            }
+            if(event.target && (event.target.id==="wesma-effect-lightning"||event.target.id==="wesma-effect-blood"))applyWesmaChampionEffects();
+        });
+
         async function resetTournamentStateForNewSession() {
             // Reset only the active session. Saved tournamentHistory is intentionally kept.
             const preservedNames = { ...teamNameOverrides };
@@ -8689,7 +8898,7 @@
                 if (savedName) team.name = savedName;
                 teamNameOverrides[String(team.id)] = team.name;
             });
-            const resetAt = Date.now();
+            const resetAt = getWesmaServerNow();
             const newSessionId = String(resetAt);
             // Tag every fresh team with a session epoch. This prevents stale phones
             // from merging old-session counters back after a reset.
@@ -8757,7 +8966,9 @@
                         redoHistoryStack: [],
                         sessionHistorySavedId: null,
                         scheduledMatchStartAt: null,
-                        sessionStartGuard: resetGuard
+                        sessionStartGuard: resetGuard,
+                        lastResetAt: resetAt,
+                        resetVersion: (Number(current && current.resetVersion) || 0) + 1
                     }));
                     firebaseSaved = !!resetResult.committed;
                     if (firebaseSaved && Array.isArray(resetResult.value && resetResult.value.teams)) {
@@ -8770,7 +8981,10 @@
                 }
             }
             if (dbRef && !firebaseSaved) {
-                showToast("⚠️ Reset ഈ ഫോണിൽ മാത്രം നടന്നു; Firebase sync സ്ഥിരീകരിച്ചിട്ടില്ല. കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.");
+                firebaseInitialDataReady = false;
+                showToast("⚠️ Reset Firebase-ൽ സ്ഥിരീകരിച്ചിട്ടില്ല. സ്കോറിംഗ് ലോക്ക് ചെയ്തു; കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.");
+                applyTouchLockState();
+                updateStartButtonState();
                 return false;
             }
             showToast("ടൂർണമെന്റ് റീസെറ്റ് ചെയ്തു! പഴയ History സുരക്ഷിതമാണ്. START അമർത്തുക.");
@@ -9101,8 +9315,8 @@
                 return;
             }
             if (window.confirm("നിലവിലെ സെഷന്റെ സ്കോറുകൾ മാത്രം റീസെറ്റ് ചെയ്യണോ? പഴയ History ഡിലീറ്റ് ചെയ്യില്ല.")) {
-                await resetTournamentStateForNewSession();
-                closeFinishMatchModal();
+                const resetSucceeded = await resetTournamentStateForNewSession();
+                if (resetSucceeded) closeFinishMatchModal();
             }
         }
 
