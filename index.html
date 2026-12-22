@@ -4501,12 +4501,20 @@
 
                     // Repair an inactive/missing guard only when root metadata confirms
                     // this exact session is still LIVE. Never revive an ended/newer match.
-                    const rootSnapshot = await dbRef.once("value");
-                    const root = rootSnapshot.val() || {};
-                    const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                    if (rootEpoch !== targetNumber || root.isMatchEnded === true || root.isTournamentLocked === true) {
-                        console.warn("Session sync blocked: Firebase root does not confirm this exact LIVE session.", {
-                            target, rootEpoch, isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
+                    // The database root is intentionally not readable under the current
+                    // least-privilege rules. Read only the exact child nodes needed to
+                    // validate this session; a root read would always fail with .read=false.
+                    const [epochSnap, endedSnap, lockedSnap] = await Promise.all([
+                        dbRef.child("tournamentStartTimestamp").once("value"),
+                        dbRef.child("isMatchEnded").once("value"),
+                        dbRef.child("isTournamentLocked").once("value")
+                    ]);
+                    const rootEpoch = normalizeHistoryTimestamp(epochSnap.val());
+                    const rootEnded = endedSnap.val() === true;
+                    const rootLocked = lockedSnap.val() === true;
+                    if (rootEpoch !== targetNumber || rootEnded || rootLocked) {
+                        console.warn("Session sync blocked: Firebase child metadata does not confirm this exact LIVE session.", {
+                            target, rootEpoch, isMatchEnded: rootEnded, isTournamentLocked: rootLocked
                         });
                         return false;
                     }
@@ -6549,10 +6557,30 @@
             isMatchEnded = true;
             startGuardActive = false;
 
-            // Do not show a completed match until Firebase confirms the state change.
-            // The old code fired saveData() without awaiting it, so a permission/error
-            // could leave this phone showing END MATCH while refresh restored LIVE.
-            const endStateSaved = await saveData();
+            // Commit End Match using child-path writes. A root transaction is denied
+            // by the production database rules (.read/.write=false at root), even
+            // when the individual score/session child paths are explicitly permitted.
+            const endGuard = {
+                active: false,
+                startedAt: Number(tournamentStartTimestamp) || null,
+                sessionId: String(tournamentStartTimestamp || "no-session"),
+                endedAt
+            };
+            let endStateSaved = false;
+            try {
+                if (!dbRef || !isFirebaseConnected) throw new Error("Firebase connection unavailable");
+                await dbRef.update({
+                    isMatchEnded: true,
+                    isTournamentLocked: false,
+                    lastEndedChampionSnapshot: wesmaDeepClone(lastEndedChampionSnapshot),
+                    sessionStartGuard: endGuard,
+                    lastActionTimestamp: Math.max(Number(lastActionTimestamp) || 0, endedAt)
+                });
+                endStateSaved = true;
+            } catch (endSaveError) {
+                console.error("End Match child-path commit failed:", endSaveError);
+                endStateSaved = false;
+            }
             if (!endStateSaved) {
                 isMatchEnded = previousEndedState;
                 lastEndedChampionSnapshot = previousEndedSnapshot;
@@ -6563,13 +6591,6 @@
                 updateStartButtonState();
                 showToast("⚠️ End Match Firebase-ൽ save ആയിട്ടില്ല. ഡാറ്റ മാറ്റിയിട്ടില്ല; വീണ്ടും ശ്രമിക്കുക.");
                 return;
-            }
-            if (dbRef) {
-                try {
-                    await dbRef.child("sessionStartGuard").transaction(current => ({ ...(current || {}), active: false, endedAt }), undefined, false);
-                } catch (guardError) {
-                    console.error("Start guard release failed after End Match:", guardError);
-                }
             }
             savePermanentHistoryToStorage(preservedEndMatchTeams, preservedEndMatchPlays);
             updateMatchStatusBadge();
@@ -6923,27 +6944,35 @@ finishProcessing = false;
         async function refreshAuthoritativeLiveSessionBeforeScore() {
             if (!dbRef || !isFirebaseConnected || !firebaseInitialDataReady) return false;
             try {
-                // One authoritative read is enough. The previous implementation read
-                // the whole score node and then fetched /teams a second time for every
-                // point, adding avoidable latency to every scoring action.
-                const rootSnapshot = await dbRef.once("value");
-                const root = rootSnapshot.val() || {};
-                const remoteTeams = normalizeFirebaseTeamList(root.teams);
+                // Never read the database root: production rules deliberately set
+                // root .read=false. Read only child paths, and fetch teams once.
+                const [teamsSnap, guardSnap, endedSnap, lockedSnap, endedDataSnap, startSnap, actionSnap, seqSnap] = await Promise.all([
+                    dbRef.child("teams").once("value"),
+                    dbRef.child("sessionStartGuard").once("value"),
+                    dbRef.child("isMatchEnded").once("value"),
+                    dbRef.child("isTournamentLocked").once("value"),
+                    dbRef.child("lastEndedChampionSnapshot").once("value"),
+                    dbRef.child("tournamentStartTimestamp").once("value"),
+                    dbRef.child("lastActionTimestamp").once("value"),
+                    dbRef.child("globalClickSequence").once("value")
+                ]);
+                const remoteTeams = normalizeFirebaseTeamList(teamsSnap.val());
                 if (!remoteTeams.length) return false;
-
-                const endedSnapshot = root.lastEndedChampionSnapshot && typeof root.lastEndedChampionSnapshot === "object"
-                    ? root.lastEndedChampionSnapshot : lastEndedChampionSnapshot;
-                const ended = root.isMatchEnded === true;
-                const locked = root.isTournamentLocked === true;
+                const endedSnapshot = endedDataSnap.val() && typeof endedDataSnap.val() === "object"
+                    ? endedDataSnap.val() : lastEndedChampionSnapshot;
+                const ended = endedSnap.val() === true;
+                const locked = lockedSnap.val() === true;
+                const remoteStart = normalizeHistoryTimestamp(startSnap.val());
+                const remoteAction = normalizeHistoryTimestamp(actionSnap.val());
+                const remoteSequence = Math.max(0, Number(seqSnap.val()) || 0);
 
                 if (ended) {
                     const endedEpoch = normalizeHistoryTimestamp(
-                        (endedSnapshot && (endedSnapshot.startedAt || endedSnapshot.sessionId)) || root.tournamentStartTimestamp
+                        (endedSnapshot && (endedSnapshot.startedAt || endedSnapshot.sessionId)) || remoteStart
                     );
                     if (!endedEpoch || locked) return false;
-                    const endedTeams = remoteTeams.every(team => normalizeHistoryTimestamp(team.sessionId) === endedEpoch);
-                    if (!endedTeams) {
-                        console.warn("Ended-session score correction blocked: team session IDs do not match the archived session.");
+                    if (!remoteTeams.every(team => normalizeHistoryTimestamp(team.sessionId) === endedEpoch)) {
+                        console.warn("Ended-session correction blocked: Firebase team epochs do not match archived session.");
                         return false;
                     }
                     teams = wesmaDeepClone(remoteTeams);
@@ -6962,37 +6991,35 @@ finishProcessing = false;
                     isTournamentLocked = false;
                     startGuardActive = false;
                     remoteTeamsSessionEpoch = String(endedEpoch);
-                    lastActionTimestamp = normalizeHistoryTimestamp(root.lastActionTimestamp) || endedEpoch;
-                    globalClickSequence = Math.max(0, Number(root.globalClickSequence) || 0);
+                    lastActionTimestamp = remoteAction || endedEpoch;
+                    globalClickSequence = remoteSequence;
                     return true;
                 }
 
-                const guard = root.sessionStartGuard && typeof root.sessionStartGuard === "object" ? root.sessionStartGuard : {};
+                const guard = guardSnap.val() && typeof guardSnap.val() === "object" ? guardSnap.val() : {};
                 if (guard.active !== true || locked) return false;
-                const epoch = normalizeHistoryTimestamp(guard.startedAt || guard.sessionId || root.tournamentStartTimestamp);
-                if (!epoch) return false;
+                const epoch = normalizeHistoryTimestamp(guard.startedAt || guard.sessionId || remoteStart);
+                if (!epoch || (remoteStart && remoteStart !== epoch)) return false;
                 const epochText = String(epoch);
                 const allMatch = remoteTeams.every(team => normalizeHistoryTimestamp(team.sessionId) === epoch);
                 if (!allMatch) {
                     remoteTeamsSessionEpoch = "";
                     const repaired = await ensureFirebaseTeamsSessionEpoch(epochText);
                     if (!repaired) return false;
-                    // ensureFirebaseTeamsSessionEpoch performs the guarded migration;
-                    // the next teams transaction will use the committed authoritative data.
                 } else {
                     remoteTeamsSessionEpoch = epochText;
                     teams = wesmaDeepClone(remoteTeams);
                     teamSyncBase = wesmaDeepClone(remoteTeams);
                 }
                 tournamentStartTimestamp = epoch;
-                lastActionTimestamp = normalizeHistoryTimestamp(root.lastActionTimestamp) || epoch;
-                globalClickSequence = Math.max(0, Number(root.globalClickSequence) || 0);
+                lastActionTimestamp = remoteAction || epoch;
+                globalClickSequence = remoteSequence;
                 isMatchEnded = false;
                 isTournamentLocked = false;
                 startGuardActive = true;
                 return true;
             } catch (error) {
-                console.error("Authoritative session refresh before score failed:", error);
+                console.error("Authoritative child-node session refresh before score failed:", error);
                 return false;
             }
         }
