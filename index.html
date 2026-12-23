@@ -641,10 +641,6 @@
             50% { filter: drop-shadow(0 0 4px rgba(245, 205, 112, .28)); }
         }
         #champion-status-capture { animation: championStatsGlowPulse 2.8s ease-in-out infinite; }
-        #champion-status-modal:has(#champion-music-panel:not(.hidden)) #champion-status-capture {
-            max-height: min(calc(100dvh - 280px), 760px) !important;
-        }
-        #champion-music-panel input:focus { outline: 1px solid #e8c46f; }
         #champion-status-modal button[aria-label="Back"] {
             background: linear-gradient(135deg,#111b2c,#050a13) !important;
             border: 1px solid #d4af37 !important;
@@ -1162,7 +1158,39 @@
             font-size:7px !important;
             line-height:1.1 !important;
         }
-</style>
+
+        /* WESMA requested compact unique top animation; the source photo and match data remain untouched. */
+        #finish-match-modal-content .dance-stage-container {
+            width:116px !important; height:38px !important; min-height:38px !important;
+            margin:0 auto 5px !important; border-radius:9px !important;
+            border:1px solid rgba(244,211,109,.72) !important;
+            background:linear-gradient(115deg,#061522,#123b4a 48%,#24182b) !important;
+            box-shadow:0 0 0 2px rgba(212,175,55,.10),0 3px 9px rgba(0,0,0,.18) !important;
+        }
+        #finish-match-modal-content .dance-stage-photo {
+            opacity:.34 !important; filter:saturate(.65) contrast(1.15) !important;
+            animation:none !important;
+        }
+        #finish-match-modal-content .animated-shuttle {
+            left:calc(50% - 7px) !important; top:calc(50% - 7px) !important;
+            width:14px !important; height:14px !important; font-size:13px !important;
+            animation:wesmaMiniChampionOrbit 2.8s ease-in-out infinite !important;
+        }
+        #finish-match-modal-content .rally-glint {
+            left:12% !important; right:12% !important; top:5px !important; height:1px !important;
+            opacity:.8 !important; animation:wesmaMiniChampionPulse 2.4s ease-in-out infinite !important;
+        }
+        @keyframes wesmaMiniChampionOrbit {
+            0%,100% { transform:translateY(0) rotate(-12deg) scale(.88); filter:drop-shadow(0 0 2px #f4d36d); }
+            50% { transform:translateY(-3px) rotate(18deg) scale(1.12); filter:drop-shadow(0 0 7px #f4d36d); }
+        }
+        @keyframes wesmaMiniChampionPulse {
+            0%,100% { opacity:.22; transform:scaleX(.55); }
+            50% { opacity:.9; transform:scaleX(1); }
+        }
+        #wesma-champions-music-controls button:disabled { opacity:.45; cursor:not-allowed; }
+
+    </style>
 </head>
 <body id="master-body-container" class="min-h-screen flex flex-col justify-between items-center p-2 select-none bg-[#fcfbf9] text-[#2c221e]">
 
@@ -1565,33 +1593,7 @@
                 class="block mx-auto shadow-2xl"
                 width="1122" height="1402"
                 style="width:min(520px,calc(100vw - 12px));height:auto;max-height:calc(100dvh - 64px);aspect-ratio:1122/1402;object-fit:contain;background:#080608;"></canvas>
-            <div class="w-full flex items-center justify-center gap-2 shrink-0">
-                <button type="button" id="champion-music-eye" onclick="toggleChampionMusicPanel()" aria-label="Music settings" aria-expanded="false" class="w-10 h-9 rounded-full bg-black/85 border border-[#d8ad45] text-[#ffe6a0] flex items-center justify-center text-sm shadow-lg">
-                    <i class="fa-solid fa-eye"></i>
-                </button>
-                <button type="button" onclick="closeChampionStatusModal()" aria-label="Back" class="min-w-[110px] h-9 px-6 rounded-full bg-black/80 border border-[#d8ad45] text-[#ffe6a0] flex items-center justify-center text-[11px] font-black tracking-[0.2em] shadow-lg">BACK</button>
-            </div>
-            <section id="champion-music-panel" class="hidden w-full max-w-lg rounded-xl border border-[#d8ad45]/80 bg-[#08090d]/95 p-3 text-[#ffe6a0] shadow-2xl text-left">
-                <div class="flex items-center justify-between gap-2 mb-2">
-                    <div class="text-[11px] font-black tracking-widest">CHAMPIONS MUSIC</div>
-                    <button type="button" onclick="toggleChampionMusicPanel(false)" aria-label="Close music settings" class="w-7 h-7 rounded-full border border-[#d8ad45]/60 text-[#ffe6a0]">×</button>
-                </div>
-                <label for="champion-music-file" class="block text-[10px] font-bold mb-1">UPLOAD YOUR SONG</label>
-                <input id="champion-music-file" type="file" accept="audio/*" class="block w-full text-[10px] text-white file:mr-2 file:rounded-md file:border-0 file:bg-[#d8ad45] file:px-3 file:py-2 file:text-black file:font-bold"/>
-                <div class="grid grid-cols-2 gap-2 mt-2">
-                    <label class="text-[9px] font-bold">START TIME (SEC)
-                        <input id="champion-music-start" type="number" min="0" step="0.1" value="0" class="mt-1 w-full rounded-md bg-black border border-[#8b713d] px-2 py-2 text-white text-xs"/>
-                    </label>
-                    <label class="text-[9px] font-bold">END TIME (SEC)
-                        <input id="champion-music-end" type="number" min="0" step="0.1" value="0" class="mt-1 w-full rounded-md bg-black border border-[#8b713d] px-2 py-2 text-white text-xs"/>
-                    </label>
-                </div>
-                <div class="flex gap-2 mt-2">
-                    <button type="button" onclick="playChampionMusicPreview()" class="flex-1 rounded-lg bg-[#d8ad45] text-black py-2 text-[10px] font-black">▶ PREVIEW / PLAY</button>
-                    <button type="button" onclick="stopChampionMusic()" class="rounded-lg border border-[#d8ad45] px-4 py-2 text-[10px] font-black">STOP</button>
-                </div>
-                <div id="champion-music-status" aria-live="polite" class="mt-2 text-[9px] text-[#e8d7a4]">Upload a song and select the portion to play with this Champions image.</div>
-            </section>
+            <button type="button" onclick="closeChampionStatusModal()" aria-label="Back" class="shrink-0 min-w-[110px] h-9 px-6 rounded-full bg-black/80 border border-[#d8ad45] text-[#ffe6a0] flex items-center justify-center text-[11px] font-black tracking-[0.2em] shadow-lg">BACK</button>
         </div>
     </div>
 
@@ -4112,96 +4114,6 @@
             championStatusCanvas=canvas;
         }
 
-        // Music is attached to the existing Champions poster (not a separate film/video).
-        let wesmaChampionAudio = null;
-        let wesmaChampionAudioUrl = null;
-        let wesmaChampionAudioStopHandler = null;
-
-        function toggleChampionMusicPanel(forceOpen) {
-            const panel=document.getElementById('champion-music-panel');
-            const eye=document.getElementById('champion-music-eye');
-            if(!panel) return;
-            const open = typeof forceOpen === 'boolean' ? forceOpen : panel.classList.contains('hidden');
-            panel.classList.toggle('hidden',!open);
-            if(eye) eye.setAttribute('aria-expanded',open?'true':'false');
-        }
-
-        function stopChampionMusic() {
-            if(!wesmaChampionAudio) return;
-            wesmaChampionAudio.pause();
-            if(wesmaChampionAudioStopHandler) {
-                wesmaChampionAudio.removeEventListener('timeupdate',wesmaChampionAudioStopHandler);
-                wesmaChampionAudioStopHandler=null;
-            }
-            const status=document.getElementById('champion-music-status');
-            if(status) status.textContent='Music stopped.';
-        }
-
-        function playChampionMusicPreview() {
-            const status=document.getElementById('champion-music-status');
-            const startInput=document.getElementById('champion-music-start');
-            const endInput=document.getElementById('champion-music-end');
-            if(!wesmaChampionAudio) {
-                if(status) status.textContent='Please upload a song first.';
-                return;
-            }
-            const start=Math.max(0,Number(startInput&&startInput.value)||0);
-            const end=Math.min(wesmaChampionAudio.duration,Number(endInput&&endInput.value)||0);
-            if(!Number.isFinite(wesmaChampionAudio.duration)||end<=start) {
-                if(status) status.textContent='Set a valid start and end time within the song duration.';
-                return;
-            }
-            stopChampionMusic();
-            wesmaChampionAudio.currentTime=start;
-            wesmaChampionAudioStopHandler=()=>{
-                if(wesmaChampionAudio.currentTime>=end) {
-                    wesmaChampionAudio.pause();
-                    wesmaChampionAudio.removeEventListener('timeupdate',wesmaChampionAudioStopHandler);
-                    wesmaChampionAudioStopHandler=null;
-                    if(status) status.textContent='Selected music section finished.';
-                }
-            };
-            wesmaChampionAudio.addEventListener('timeupdate',wesmaChampionAudioStopHandler);
-            wesmaChampionAudio.play().then(()=>{
-                if(status) status.textContent='Playing selected song section with the existing Champions image.';
-            }).catch(error=>{
-                if(status) status.textContent='Playback could not start: '+(error.message||error);
-            });
-        }
-
-        function bindChampionMusicUpload() {
-            const input=document.getElementById('champion-music-file');
-            if(!input || input.dataset.bound==='1') return;
-            input.dataset.bound='1';
-            input.addEventListener('change',()=>{
-                const file=input.files&&input.files[0];
-                if(!file) return;
-                if(!file.type || !file.type.startsWith('audio/')) {
-                    const status=document.getElementById('champion-music-status');
-                    if(status) status.textContent='Please choose a supported audio file.';
-                    input.value='';
-                    return;
-                }
-                stopChampionMusic();
-                if(wesmaChampionAudioUrl) URL.revokeObjectURL(wesmaChampionAudioUrl);
-                wesmaChampionAudioUrl=URL.createObjectURL(file);
-                wesmaChampionAudio=new Audio();
-                wesmaChampionAudio.preload='metadata';
-                wesmaChampionAudio.src=wesmaChampionAudioUrl;
-                const status=document.getElementById('champion-music-status');
-                wesmaChampionAudio.onloadedmetadata=()=>{
-                    const start=document.getElementById('champion-music-start');
-                    const end=document.getElementById('champion-music-end');
-                    if(start){start.max=String(wesmaChampionAudio.duration);start.value='0';}
-                    if(end){end.max=String(wesmaChampionAudio.duration);end.value=wesmaChampionAudio.duration.toFixed(1);}
-                    if(status) status.textContent='Loaded: '+file.name+' • '+wesmaChampionAudio.duration.toFixed(1)+' seconds. Choose the section and press Preview / Play.';
-                };
-                wesmaChampionAudio.onerror=()=>{
-                    if(status) status.textContent='This audio file could not be loaded by the browser.';
-                };
-            });
-        }
-
         function openChampionsFromFinish() {
             openChampionStatusModal();
         }
@@ -4215,7 +4127,6 @@
             if(!modal) return;
 
             modal.classList.remove('hidden');
-            bindChampionMusicUpload();
             const active = getChampionPosterSourceTeams().filter(t => !t.isDisabled);
             const winner = getChampionLastMatchWinner(active);
             const ranked = getInternationalSortedTeams(active);
@@ -4233,8 +4144,6 @@
 
         function closeChampionStatusModal() {
             const modal = document.getElementById('champion-status-modal');
-            stopChampionMusic();
-            toggleChampionMusicPanel(false);
             if (modal) modal.classList.add('hidden');
         }
 
@@ -6727,6 +6636,30 @@
                     </div>
                 </div>
 
+                <!-- Champions music controls: separate from the original poster capture. -->
+                <div id="wesma-champions-music-controls" class="rounded-xl border border-amber-300/40 bg-slate-950/90 p-2.5 text-left shadow-inner space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="text-[10px] font-extrabold tracking-widest text-amber-200 uppercase"><i class="fa-solid fa-music mr-1"></i> Champions Music</div>
+                        <span class="text-[8px] text-slate-400">Shared across connected phones</span>
+                    </div>
+                    <input id="wesma-film-audio" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.ogg" class="block w-full text-[10px] text-slate-200 file:mr-2 file:rounded-lg file:border-0 file:bg-amber-300 file:px-2 file:py-1.5 file:text-[9px] file:font-extrabold file:text-slate-950" />
+                    <div class="grid grid-cols-2 gap-2">
+                        <label class="text-[8px] font-bold text-slate-300">START (SECONDS)
+                            <input id="wesma-film-start" type="number" min="0" step="0.1" value="0" class="mt-1 w-full rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 text-[11px] text-white" />
+                        </label>
+                        <label class="text-[8px] font-bold text-slate-300">END (SECONDS)
+                            <input id="wesma-film-end" type="number" min="0.1" step="0.1" value="0" class="mt-1 w-full rounded-md border border-slate-600 bg-slate-900 px-2 py-1.5 text-[11px] text-white" />
+                        </label>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button id="wesma-champions-music-preview" type="button" class="flex-1 rounded-lg border border-amber-300/60 bg-slate-800 px-3 py-2 text-[9px] font-extrabold text-amber-100"><i class="fa-solid fa-play mr-1"></i> PREVIEW</button>
+                        <button id="wesma-champions-music-stop" type="button" class="rounded-lg border border-slate-600 bg-slate-800 px-3 py-2 text-[9px] font-bold text-slate-200">STOP</button>
+                        <button id="wesma-champions-music-download" type="button" class="flex-1 rounded-lg bg-amber-300 px-3 py-2 text-[9px] font-extrabold text-slate-950"><i class="fa-solid fa-download mr-1"></i> DOWNLOAD PHOTO + SONG</button>
+                    </div>
+                    <div id="wesma-film-shared-status" class="text-[9px] leading-relaxed text-emerald-300" aria-live="polite">Checking shared Champions music…</div>
+                    <div id="wesma-film-status" class="text-[9px] leading-relaxed text-slate-300" aria-live="polite">Choose a song to share it with the other connected phones.</div>
+                </div>
+
                 <!-- Balanced 2nd Place Section -->
                 <div class="wesma-end-second-place-box bg-gradient-to-r from-[#fcfbf9] via-white to-[#fcfbf9] border border-[#d7ccc8] rounded-xl p-2.5 shadow-2xs text-center space-y-1 relative overflow-hidden">
                     <div class="text-[9px] text-[#5c4033] uppercase tracking-widest font-extrabold flex items-center justify-center gap-1">
@@ -6783,8 +6716,13 @@
                 </div>
             `;
 
+            // Film-only snapshot. The source scoring/history objects are read-only here.
+            window.wesmaFilmRankings = {
+                first: firstPlaceTeams.map(t => ({name:String(t.name||''),wins:Number(t.wins)||0,losses:Number(t.losses)||0,played:getTeamPlayedCount(t)}))
+            };
             saveHistorySpecialSnapshots(activeSessionId);
             modal.classList.remove("hidden");
+            initWesmaChampionsMusic();
             finishProcessing = false;
             updateMainTopLastDefeatedBar();
             updateMatchStatusBadge();
@@ -6814,8 +6752,193 @@
         }
 
 
-        // The legacy standalone cinematic-film system was removed. Champions music is
-        // controlled directly from the existing Champions poster interface below.
+        // Shared Champions music (Firebase Storage + Realtime Database metadata).
+        // The original Champions card is captured unchanged; music is added only to the exported video.
+        let wesmaFilmAudioBuffer = null, wesmaFilmAudioContext = null;
+        let wesmaSharedMusicLatest = null;
+        let wesmaSharedMusicUploadInProgress = false;
+        let wesmaChampionsPreviewSource = null;
+        let wesmaChampionsRecorder = null;
+
+        function pushWesmaCinematicData() { return false; } // Legacy sync hook retained as a harmless no-op.
+
+        function wesmaChampionsMusicStatus(message, shared=false) {
+            const el=document.getElementById(shared?'wesma-film-shared-status':'wesma-film-status');
+            if(el)el.textContent=message;
+        }
+
+        function wesmaChampionsMusicRange() {
+            if(!wesmaFilmAudioBuffer)throw new Error('Please add a song or wait for the shared song to load.');
+            const startEl=document.getElementById('wesma-film-start');
+            const endEl=document.getElementById('wesma-film-end');
+            const start=Math.max(0,Math.min(wesmaFilmAudioBuffer.duration,Number(startEl&&startEl.value)||0));
+            const end=Math.max(0,Math.min(wesmaFilmAudioBuffer.duration,Number(endEl&&endEl.value)||wesmaFilmAudioBuffer.duration));
+            if(end<=start)throw new Error('End time must be greater than start time.');
+            return {start,end,duration:end-start};
+        }
+
+        function wesmaFilmAttachSharedMusicListener(){
+            if(wesmaSharedMusicListenerAttached||!dbRef)return;
+            wesmaSharedMusicListenerAttached=true;
+            dbRef.child('sharedCinematicMusic/latest').on('value',async snap=>{
+                const track=snap.val();
+                if(!track||!track.downloadURL)return;
+                if(wesmaSharedMusicLatest&&wesmaSharedMusicLatest.storagePath===track.storagePath)return;
+                wesmaSharedMusicLatest=track;
+                wesmaChampionsMusicStatus('Shared song found: '+(track.name||'Music')+' • loading…',true);
+                try{
+                    const response=await fetch(track.downloadURL,{cache:'no-store'});
+                    if(!response.ok)throw new Error('Download failed ('+response.status+').');
+                    const bytes=await response.arrayBuffer();
+                    const AC=window.AudioContext||window.webkitAudioContext;
+                    if(!AC)throw new Error('Audio is not supported in this browser.');
+                    if(!wesmaFilmAudioContext)wesmaFilmAudioContext=new AC();
+                    wesmaFilmAudioBuffer=await wesmaFilmAudioContext.decodeAudioData(bytes.slice(0));
+                    const start=document.getElementById('wesma-film-start'),end=document.getElementById('wesma-film-end');
+                    if(start)start.value='0';
+                    if(end){end.value=wesmaFilmAudioBuffer.duration.toFixed(1);end.max=end.value;}
+                    wesmaChampionsMusicStatus('Ready on this phone: '+(track.name||'Shared music'),true);
+                    wesmaChampionsMusicStatus('The shared song is ready. Set the duration, preview, or download the Champions photo with music.');
+                }catch(error){
+                    console.error('Shared Champions music load failed:',error);
+                    wesmaChampionsMusicStatus('Shared song could not load: '+(error.message||error),true);
+                }
+            },error=>{
+                console.error('Shared Champions music listener failed:',error);
+                wesmaChampionsMusicStatus('Shared music sync unavailable. Check Firebase Database permissions.',true);
+            });
+        }
+
+        async function wesmaFilmShareMusicFile(file,bytes){
+            if(wesmaSharedMusicUploadInProgress)return;
+            if(!wesmaStorage||!dbRef){wesmaChampionsMusicStatus('Firebase Storage/Database is unavailable; this song cannot be shared.',true);return;}
+            if(file.size>20*1024*1024){wesmaChampionsMusicStatus('Please choose a song smaller than 20 MB.',true);return;}
+            wesmaSharedMusicUploadInProgress=true;
+            const safeName=(file.name||'music').replace(/[^a-zA-Z0-9._-]/g,'_').slice(-80)||'music';
+            const path='wesma_cinematic_music/shared_'+Date.now()+'_'+safeName;
+            const storageRef=wesmaStorage.ref().child(path);
+            try{
+                wesmaChampionsMusicStatus('Uploading song for all connected phones…');
+                const task=storageRef.put(file,{contentType:file.type||'audio/mpeg'});
+                await new Promise((resolve,reject)=>task.on('state_changed',snap=>{
+                    const pct=snap.totalBytes?Math.round(snap.bytesTransferred/snap.totalBytes*100):0;
+                    wesmaChampionsMusicStatus('Sharing song… '+pct+'%',true);
+                },reject,resolve));
+                const downloadURL=await storageRef.getDownloadURL();
+                const track={name:file.name||'Shared music',downloadURL,storagePath:path,contentType:file.type||'audio/mpeg',size:file.size,createdAt:Date.now(),createdBy:(wesmaAuth&&wesmaAuth.currentUser&&wesmaAuth.currentUser.uid)||'approved-device'};
+                await dbRef.child('sharedCinematicMusic/latest').set(track);
+                wesmaSharedMusicLatest=track;
+                wesmaChampionsMusicStatus('Song shared successfully. Connected phones can load the same song.',true);
+                wesmaChampionsMusicStatus('Shared song ready. Set its duration and download the Champions photo with music.');
+            }catch(error){
+                console.error('Shared Champions music upload failed:',error);
+                wesmaChampionsMusicStatus('Could not share the song: '+(error.message||error)+' • Check Firebase Storage and Database rules.',true);
+                wesmaChampionsMusicStatus('The song is loaded on this phone, but sharing failed.');
+            }finally{wesmaSharedMusicUploadInProgress=false;}
+        }
+
+        function wesmaChampionsMusicStop(){
+            if(wesmaChampionsPreviewSource){try{wesmaChampionsPreviewSource.stop();}catch(e){}wesmaChampionsPreviewSource=null;}
+            if(wesmaChampionsRecorder&&wesmaChampionsRecorder.state!=='inactive'){try{wesmaChampionsRecorder.stop();}catch(e){}}
+        }
+
+        async function wesmaChampionsMusicPreview(){
+            try{
+                const range=wesmaChampionsMusicRange();
+                if(!wesmaFilmAudioContext)wesmaFilmAudioContext=new (window.AudioContext||window.webkitAudioContext)();
+                await wesmaFilmAudioContext.resume();
+                wesmaChampionsMusicStop();
+                const source=wesmaFilmAudioContext.createBufferSource();
+                source.buffer=wesmaFilmAudioBuffer;source.connect(wesmaFilmAudioContext.destination);
+                wesmaChampionsPreviewSource=source;
+                source.onended=()=>{if(wesmaChampionsPreviewSource===source)wesmaChampionsPreviewSource=null;};
+                source.start(0,range.start,range.duration);
+                wesmaChampionsMusicStatus('Preview playing: '+range.duration.toFixed(1)+' seconds.');
+            }catch(error){wesmaChampionsMusicStatus(error.message||String(error));}
+        }
+
+        async function wesmaChampionsMusicDownload(){
+            let stream=null,source=null;
+            try{
+                wesmaChampionsMusicStop();
+                const range=wesmaChampionsMusicRange();
+                const card=document.querySelector('#finish-match-modal-content .wesma-champions-box');
+                if(!card)throw new Error('Champions photo is not available.');
+                if(!window.html2canvas||!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw new Error('Video export is not supported here. Please use the latest Chrome browser.');
+                wesmaChampionsMusicStatus('Preparing the original Champions photo…');
+                const poster=await html2canvas(card,{backgroundColor:null,scale:2,useCORS:true,logging:false});
+                const canvas=document.createElement('canvas');
+                const ratio=Math.min(1080/poster.width,1080/poster.height);
+                canvas.width=Math.max(1,Math.round(poster.width*ratio));
+                canvas.height=Math.max(1,Math.round(poster.height*ratio));
+                const ctx=canvas.getContext('2d');ctx.drawImage(poster,0,0,canvas.width,canvas.height);
+                if(!wesmaFilmAudioContext)wesmaFilmAudioContext=new (window.AudioContext||window.webkitAudioContext)();
+                await wesmaFilmAudioContext.resume();
+                const audioDest=wesmaFilmAudioContext.createMediaStreamDestination();
+                source=wesmaFilmAudioContext.createBufferSource();source.buffer=wesmaFilmAudioBuffer;
+                const gain=wesmaFilmAudioContext.createGain();gain.gain.value=.9;
+                source.connect(gain);gain.connect(audioDest);
+                const videoStream=canvas.captureStream(25);
+                stream=new MediaStream([...videoStream.getVideoTracks(),...audioDest.stream.getAudioTracks()]);
+                const mime=['video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+                const chunks=[];
+                const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+                wesmaChampionsRecorder=recorder;
+                const ext=(recorder.mimeType||mime).includes('mp4')?'mp4':'webm';
+                const finished=new Promise((resolve,reject)=>{
+                    recorder.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+                    recorder.onerror=e=>reject(e.error||new Error('Video recording failed.'));
+                    recorder.onstop=()=>resolve(new Blob(chunks,{type:recorder.mimeType||mime||'video/webm'}));
+                });
+                recorder.start(250);
+                source.onended=()=>{if(recorder.state!=='inactive')recorder.stop();};
+                source.start(0,range.start,range.duration);
+                wesmaChampionsMusicStatus('Recording photo + song… please keep this screen open.');
+                const blob=await finished;
+                stream.getTracks().forEach(t=>t.stop());stream=null;
+                if(!blob.size)throw new Error('The video file was empty. Please try again.');
+                const url=URL.createObjectURL(blob);
+                const a=document.createElement('a');a.href=url;a.download='WESMA-Champions.'+ext;document.body.appendChild(a);a.click();a.remove();
+                setTimeout(()=>URL.revokeObjectURL(url),60000);
+                wesmaChampionsMusicStatus('Download ready: WESMA-Champions.'+ext+' ('+Math.round(blob.size/1024)+' KB).');
+            }catch(error){
+                console.error('Champions photo/music export failed:',error);
+                wesmaChampionsMusicStatus(error.message||String(error));
+            }finally{
+                if(source){try{source.disconnect();}catch(e){}}
+                if(stream)stream.getTracks().forEach(t=>t.stop());
+                wesmaChampionsRecorder=null;
+            }
+        }
+
+        function initWesmaChampionsMusic(){
+            const file=document.getElementById('wesma-film-audio');
+            const preview=document.getElementById('wesma-champions-music-preview');
+            const stop=document.getElementById('wesma-champions-music-stop');
+            const download=document.getElementById('wesma-champions-music-download');
+            if(!file)return;
+            if(file.dataset.bound!=='1'){
+                file.dataset.bound='1';
+                file.addEventListener('change',async()=>{
+                    const selected=file.files&&file.files[0];if(!selected)return;
+                    try{
+                        const AC=window.AudioContext||window.webkitAudioContext;
+                        if(!AC)throw new Error('Audio is not supported in this browser.');
+                        if(!wesmaFilmAudioContext)wesmaFilmAudioContext=new AC();
+                        const bytes=await selected.arrayBuffer();
+                        wesmaFilmAudioBuffer=await wesmaFilmAudioContext.decodeAudioData(bytes.slice(0));
+                        const start=document.getElementById('wesma-film-start'),end=document.getElementById('wesma-film-end');
+                        if(start)start.value='0';if(end){end.value=wesmaFilmAudioBuffer.duration.toFixed(1);end.max=end.value;}
+                        wesmaChampionsMusicStatus('Song loaded: '+selected.name+' • '+wesmaFilmAudioBuffer.duration.toFixed(1)+' seconds.');
+                        await wesmaFilmShareMusicFile(selected,bytes);
+                    }catch(error){wesmaChampionsMusicStatus('Could not load song: '+(error.message||error));}
+                });
+            }
+            if(preview&&preview.dataset.bound!=='1'){preview.dataset.bound='1';preview.addEventListener('click',wesmaChampionsMusicPreview);}
+            if(stop&&stop.dataset.bound!=='1'){stop.dataset.bound='1';stop.addEventListener('click',wesmaChampionsMusicStop);}
+            if(download&&download.dataset.bound!=='1'){download.dataset.bound='1';download.addEventListener('click',wesmaChampionsMusicDownload);}
+            wesmaFilmAttachSharedMusicListener();
+        }
 
         function closeFinishMatchModal() {
             const modal = document.getElementById("finish-match-modal");
