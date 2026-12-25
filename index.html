@@ -6905,6 +6905,17 @@
             const end=document.getElementById('wesma-film-end');
             const status=document.getElementById('wesma-film-status');
             const sharedStatus=document.getElementById('wesma-film-shared-status');
+            // Optional, user-selectable cinematic overlays. This panel is added
+            // beside the existing film canvas without changing scoring or data UI.
+            if(!document.getElementById('wesma-film-effects-panel')){
+                const panel=document.createElement('div');
+                panel.id='wesma-film-effects-panel';
+                panel.style.cssText='margin:10px 0;padding:10px;border:1px solid rgba(216,173,69,.55);border-radius:12px;background:rgba(5,18,31,.94);color:#fff;font:13px Arial,sans-serif;';
+                panel.innerHTML='<div style="font-weight:800;color:#e8c46f;margin-bottom:8px">✨ CINEMATIC EFFECTS</div><div style="display:flex;flex-wrap:wrap;gap:10px">'+[
+                    ['lightning','⚡ Lightning'],['crimson','🩸 Crimson Drip (stylized)'],['gold','✨ Golden Sparks'],['smoke','🌫️ Smoke & Light']
+                ].map(([id,label])=>'<label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" data-wesma-effect="'+id+'" style="accent-color:#d8ad45">'+label+'</label>').join('')+'</div><div style="font-size:10px;opacity:.72;margin-top:7px">Select any combination. Effects appear in preview and exported video.</div>';
+                canvas.parentElement.appendChild(panel);
+            }
             if(!wesmaCinematicImages.length){
                 wesmaCinematicImages=WESMA_CINEMATIC_SCENES.map((src,index)=>{
                     const image=new Image();
@@ -7026,6 +7037,54 @@
             return {start:a,duration:b-a};
         }
 
+        function wesmaFilmApplySelectedEffects(ctx, elapsed){
+            const enabled=id=>!!document.querySelector('[data-wesma-effect="'+id+'"]:checked');
+            const t=Math.max(0,Number(elapsed)||0), W=720, H=1280;
+            if(enabled('lightning')){
+                const pulse=(Math.sin(t*5.1)+1)/2;
+                if(pulse>.68){
+                    ctx.save();ctx.globalAlpha=.28+(pulse-.68)*1.7;
+                    ctx.strokeStyle='#c9edff';ctx.shadowColor='#65baff';ctx.shadowBlur=24;ctx.lineWidth=4;
+                    const x=90+((Math.sin(t*2.7)+1)*.5)*110;
+                    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x-24,115);ctx.lineTo(x+18,205);ctx.lineTo(x-35,310);ctx.stroke();
+                    ctx.restore();
+                }
+            }
+            if(enabled('crimson')){
+                // Abstract crimson liquid-like streaks; deliberately non-graphic.
+                ctx.save();ctx.globalAlpha=.34;
+                for(let i=0;i<5;i++){
+                    const x=35+i*158, phase=(t*72+i*91)%210, length=24+(i%3)*18;
+                    const grad=ctx.createLinearGradient(x,0,x,phase+length);
+                    grad.addColorStop(0,'rgba(115,0,18,0)');grad.addColorStop(.65,'rgba(180,12,34,.8)');grad.addColorStop(1,'rgba(95,0,15,.05)');
+                    ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(x,0);ctx.quadraticCurveTo(x+8,phase*.2,x+3,phase);ctx.quadraticCurveTo(x+1,phase+length,x-4,phase);ctx.closePath();ctx.fill();
+                }
+                ctx.restore();
+            }
+            if(enabled('gold')){
+                ctx.save();ctx.globalCompositeOperation='screen';
+                for(let i=0;i<28;i++){
+                    const x=(i*97+Math.sin(t*1.8+i)*35)%W;
+                    const y=(i*173-t*(28+(i%4)*9)+H*3)%H;
+                    const r=1.2+(i%4)*.65;
+                    ctx.globalAlpha=.25+.55*((Math.sin(t*4+i)+1)/2);
+                    ctx.fillStyle=i%3?'#ffd77a':'#fff4c4';ctx.shadowColor='#ffbd45';ctx.shadowBlur=10;
+                    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+                }
+                ctx.restore();
+            }
+            if(enabled('smoke')){
+                ctx.save();ctx.globalAlpha=.14;
+                for(let i=0;i<3;i++){
+                    const x=110+i*250+Math.sin(t*.65+i)*35, y=H*.72+Math.cos(t*.8+i)*65;
+                    const g=ctx.createRadialGradient(x,y,8,x,y,190);
+                    g.addColorStop(0,'rgba(190,215,235,.38)');g.addColorStop(1,'rgba(120,160,190,0)');
+                    ctx.fillStyle=g;ctx.fillRect(x-190,y-190,380,380);
+                }
+                ctx.restore();
+            }
+        }
+
         function wesmaFilmDraw(ctx,elapsed){
             const W=720,H=1280;
             const sets=window.wesmaFilmRankings||{first:[]};
@@ -7080,6 +7139,7 @@
                 beam.addColorStop(.5,'rgba(160,210,255,.10)');
                 beam.addColorStop(1,'rgba(255,255,255,0)');
                 ctx.fillStyle=beam;ctx.fillRect(0,0,W,H);ctx.restore();
+                wesmaFilmApplySelectedEffects(ctx,t);
                 return;
             }
 
@@ -7296,6 +7356,7 @@
             ctx.fillStyle=vignette;
             ctx.fillRect(0,0,W,H);
             ctx.restore();
+            wesmaFilmApplySelectedEffects(ctx,t);
         }
 
         function wesmaFilmDrawTeamRows(ctx,teams,accent,progress,top,gap){
