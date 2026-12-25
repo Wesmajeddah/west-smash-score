@@ -1580,6 +1580,16 @@
                             class="mt-1 w-full rounded-lg bg-white/10 border border-white/20 px-2 py-2 text-[11px] text-white"/>
                     </label>
                 </div>
+                <div class="mt-3 border-t border-amber-200/20 pt-2">
+                    <div class="text-[9px] font-black tracking-wider text-amber-200 mb-2">CINEMATIC EFFECTS • SELECT ANY</div>
+                    <div class="grid grid-cols-2 gap-2 text-[9px] text-amber-50">
+                        <label class="flex items-center gap-2 rounded-lg bg-white/5 p-2"><input id="wesma-effect-lightning" type="checkbox" checked class="accent-amber-400"> ⚡ Lightning</label>
+                        <label class="flex items-center gap-2 rounded-lg bg-white/5 p-2"><input id="wesma-effect-sparks" type="checkbox" checked class="accent-amber-400"> ✨ Golden Sparks</label>
+                        <label class="flex items-center gap-2 rounded-lg bg-white/5 p-2"><input id="wesma-effect-crimson" type="checkbox" class="accent-amber-400"> 🔴 Crimson Drips</label>
+                        <label class="flex items-center gap-2 rounded-lg bg-white/5 p-2"><input id="wesma-effect-smoke" type="checkbox" class="accent-amber-400"> 🌫️ Smoke & Light</label>
+                    </div>
+                    <div class="mt-1 text-[8px] text-amber-100/70">Effects are rendered into the exported video; original Champions background remains unchanged.</div>
+                </div>
                 <div class="grid grid-cols-2 gap-2 mt-2">
                     <button type="button" onclick="previewWesmaChampionSong()" class="rounded-lg bg-slate-700 py-2 text-[10px] font-black">PREVIEW SONG</button>
                     <button type="button" onclick="exportWesmaChampionVideo()" class="rounded-lg bg-emerald-700 py-2 text-[10px] font-black">CREATE VIDEO</button>
@@ -1967,7 +1977,7 @@
             if (historyCache.has(teamKey)) return historyCache.get(teamKey);
 
             // Special Tag rule: first place in at least 5 of the latest 7 saved matches.
-            const latestSeven = historyRows.slice(-7);
+            const latestSeven = historyRows.slice(0, 7); // History is newest-first (new records are unshifted).
             let firstPlaceCount = 0;
             latestSeven.forEach(record => {
                 if (!record || !Array.isArray(record.teams)) return;
@@ -2785,35 +2795,25 @@
                         const activeEpochNumber = incomingGuard && incomingGuard.active === true
                             ? normalizeHistoryTimestamp(incomingGuard.startedAt || incomingGuard.sessionId || data.tournamentStartTimestamp)
                             : 0;
-                        // Older builds could leave an inactive/reset guard behind while
-                        // every Firebase team already belongs to the newer, still-running
-                        // session. In that case the consistent team epoch is safer than
-                        // the stale root timestamp/guard value. Only adopt it when the root
-                        // is explicitly neither ended nor locked and ALL teams agree.
-                        const teamEpochs = incomingTeams.map(team => normalizeHistoryTimestamp(team && team.sessionId));
-                        const oneConsistentTeamEpoch = teamEpochs.length > 0 && teamEpochs[0] > 0 &&
-                            teamEpochs.every(epoch => epoch === teamEpochs[0]);
-                        const rootEpoch = normalizeHistoryTimestamp(data.tournamentStartTimestamp);
-                        const recoverInactiveGuardEpoch = !(incomingGuard && incomingGuard.active === true) &&
-                            data.isMatchEnded !== true && data.isTournamentLocked !== true &&
-                            oneConsistentTeamEpoch && (!rootEpoch || teamEpochs[0] > rootEpoch);
-                        const effectiveEpochNumber = activeEpochNumber > 0
-                            ? activeEpochNumber
-                            : (recoverInactiveGuardEpoch ? teamEpochs[0] : rootEpoch);
-                        const loadedSessionEpoch = effectiveEpochNumber > 0
-                            ? String(effectiveEpochNumber)
-                            : String((incomingGuard && incomingGuard.sessionId) || "");
+                        const incomingTeamEpochs = incomingTeams.map(team => normalizeHistoryTimestamp(team && team.sessionId));
+                        const allIncomingTeamsAgree = incomingTeamEpochs.length > 0 && incomingTeamEpochs[0] > 0 && incomingTeamEpochs.every(epoch => epoch === incomingTeamEpochs[0]);
+                        const recoverTeamEpoch = !(incomingGuard && incomingGuard.active === true) &&
+                            data.isMatchEnded !== true && data.isTournamentLocked !== true && allIncomingTeamsAgree;
+                        const effectiveSessionEpoch = activeEpochNumber || (recoverTeamEpoch ? incomingTeamEpochs[0] : normalizeHistoryTimestamp(data.tournamentStartTimestamp));
+                        const loadedSessionEpoch = effectiveSessionEpoch > 0
+                            ? String(effectiveSessionEpoch)
+                            : String((incomingGuard && incomingGuard.active === true && incomingGuard.sessionId) || "");
                         if (incomingGuard && incomingGuard.active === true && loadedSessionEpoch) {
                             incomingTeams.forEach(team => { if (team) team.sessionId = loadedSessionEpoch; });
                             // Mark already-correct Firebase team nodes as synced. If the
                             // remote node is stale, the score path performs one guarded
                             // migration before committing the first score.
                             remoteTeamsSessionEpoch = data.teams.every(team =>
-                                team && normalizeHistoryTimestamp(team.sessionId) === effectiveEpochNumber
+                                team && normalizeHistoryTimestamp(team.sessionId) === activeEpochNumber
                             ) ? loadedSessionEpoch : "";
-                        } else if (recoverInactiveGuardEpoch && loadedSessionEpoch) {
-                            // Leave the guard marked unsynced so the first score performs
-                            // the guarded Firebase repair before accepting any points.
+                        } else if (recoverTeamEpoch && loadedSessionEpoch) {
+                            // Preserve the existing Firebase team epoch; let the first
+                            // guarded score write repair only stale root/guard metadata.
                             remoteTeamsSessionEpoch = "";
                         } else if (loadedSessionEpoch) {
                             incomingTeams.forEach(team => { if (team && !team.sessionId) team.sessionId = loadedSessionEpoch; });
@@ -2838,10 +2838,8 @@
                             const savedName = teamNameOverrides[String(team.id)];
                             if (savedName) team.name = savedName;
                         });
-                        // Always keep this clock anchor in milliseconds. Firebase data
-                        // written by older builds may contain a 10-digit seconds value.
-                        tournamentStartTimestamp = effectiveEpochNumber > 0
-                            ? effectiveEpochNumber
+                        tournamentStartTimestamp = effectiveSessionEpoch > 0
+                            ? effectiveSessionEpoch
                             : (normalizeHistoryTimestamp(data.tournamentStartTimestamp) || null);
                         lastActionTimestamp = data.lastActionTimestamp || null;
                         historyDeletedKeys = Array.isArray(data.historyDeletedKeys) ? data.historyDeletedKeys : historyDeletedKeys;
@@ -4531,13 +4529,11 @@
                     const rootSnapshot = await dbRef.once("value");
                     const root = rootSnapshot.val() || {};
                     const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                    const teamsAlreadyAgreeWithTarget = initialEpochs.every(epoch => epoch === targetNumber);
-                    const safeStaleRootClockRecovery = teamsAlreadyAgreeWithTarget &&
-                        (!rootEpoch || targetNumber > rootEpoch);
-                    if ((rootEpoch !== targetNumber && !safeStaleRootClockRecovery) || root.isMatchEnded === true || root.isTournamentLocked === true) {
+                    const allTeamsAlreadyConfirmTarget = initialEpochs.length > 0 && initialEpochs.every(epoch => epoch === targetNumber);
+                    const safeStaleRootRecovery = allTeamsAlreadyConfirmTarget && (!rootEpoch || targetNumber > rootEpoch);
+                    if ((rootEpoch !== targetNumber && !safeStaleRootRecovery) || root.isMatchEnded === true || root.isTournamentLocked === true) {
                         console.warn("Session sync blocked: Firebase root does not confirm this exact LIVE session.", {
-                            target, rootEpoch, teamsAlreadyAgreeWithTarget,
-                            isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
+                            target, rootEpoch, allTeamsAlreadyConfirmTarget, isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
                         });
                         return false;
                     }
@@ -4585,10 +4581,7 @@
                         team && normalizeHistoryTimestamp(team.sessionId) === targetNumber
                     );
                     if (!allMatched) return false;
-                    if (safeStaleRootClockRecovery) {
-                        // Repair only the stale session clock after every Firebase team
-                        // has independently confirmed the same newer epoch. This avoids
-                        // turning a 10-digit legacy seconds value into a multi-day timer.
+                    if (safeStaleRootRecovery) {
                         const clockRepair = await runFirebaseTransaction(dbRef.child("tournamentStartTimestamp"), current => {
                             const currentEpoch = normalizeHistoryTimestamp(current);
                             if (currentEpoch > targetNumber) return;
@@ -4646,9 +4639,21 @@
                     const mergedNames = mergeChangedObjectSnapshot(currentNames, baseNames, localNames);
 
                     const guard = root.sessionStartGuard && typeof root.sessionStartGuard === "object" ? root.sessionStartGuard : {};
-                    const remoteEpoch = String(guard.sessionId || (guard.active === true && Number(guard.startedAt) > 0 ? guard.startedAt : "") || (currentTeams[0] && currentTeams[0].sessionId) || "");
-                    const localEpoch = String((localTeams[0] && localTeams[0].sessionId) || "");
+                    // An inactive guard is a marker from a previous/reset session. Its
+                    // sessionId must never override the active session on team records.
+                    const teamEpochs = currentTeams.map(team => normalizeHistoryTimestamp(team && team.sessionId));
+                    const teamsAgree = teamEpochs.length > 0 && teamEpochs[0] > 0 && teamEpochs.every(epoch => epoch === teamEpochs[0]);
+                    const remoteEpochNumber = guard.active === true
+                        ? normalizeHistoryTimestamp(guard.startedAt || guard.sessionId)
+                        : (teamsAgree ? teamEpochs[0] : normalizeHistoryTimestamp(root.tournamentStartTimestamp));
+                    const remoteEpoch = remoteEpochNumber ? String(remoteEpochNumber) : "";
+                    const localEpochNumber = normalizeHistoryTimestamp(localTeams[0] && localTeams[0].sessionId);
+                    const localEpoch = localEpochNumber ? String(localEpochNumber) : "";
                     if (remoteEpoch && localEpoch && remoteEpoch !== localEpoch) return;
+                    if (!guard.active && teamsAgree && !root.isMatchEnded && !root.isTournamentLocked && remoteEpochNumber > normalizeHistoryTimestamp(root.tournamentStartTimestamp)) {
+                        root.tournamentStartTimestamp = remoteEpochNumber;
+                        root.sessionStartGuard = { ...guard, active: true, startedAt: remoteEpochNumber, sessionId: remoteEpoch };
+                    }
 
                     let seq = Math.max(Number(root.globalClickSequence) || 0, Number(globalClickSequence) || 0);
                     const undoStack = Array.isArray(root.undoHistoryStack) ? wesmaDeepClone(root.undoHistoryStack) : [];
@@ -7259,6 +7264,64 @@
             ctx.restore();
         }
 
+        function wesmaFilmSelectedEffects(){
+            const checked = id => !!document.getElementById(id)?.checked;
+            return { lightning:checked("wesma-effect-lightning"), sparks:checked("wesma-effect-sparks"), crimson:checked("wesma-effect-crimson"), smoke:checked("wesma-effect-smoke") };
+        }
+        function wesmaFilmDrawEffects(ctx,elapsed){
+            const fx=wesmaFilmSelectedEffects();
+            if(!fx.lightning&&!fx.sparks&&!fx.crimson&&!fx.smoke)return;
+            const W=720,H=1280,t=Math.max(0,Number(elapsed)||0);
+            ctx.save();
+            if(fx.lightning){
+                // Branching electrical arcs pulse around the champion frame edges,
+                // keeping the center title/players readable.
+                for(let side=0;side<2;side++){
+                    const pulse=.45+.55*Math.abs(Math.sin(t*5.4+side*1.8));
+                    ctx.save();ctx.globalAlpha=pulse*.78;ctx.strokeStyle="#aeeaff";ctx.lineWidth=2.2;ctx.shadowColor="#35baff";ctx.shadowBlur=22;
+                    for(let branch=0;branch<3;branch++){
+                        let x=side?W-22:22,y=90+branch*340;ctx.beginPath();ctx.moveTo(x,y);
+                        for(let k=0;k<8;k++){x+=(side?-1:1)*(12+((k*17+branch*11+Math.floor(t*8))%25));y+=24+((k*13+branch*7)%34);ctx.lineTo(x,y);}
+                        ctx.stroke();
+                    }ctx.restore();
+                }
+                const flash=Math.pow(Math.max(0,Math.sin(t*7.1)),18)*.12;
+                if(flash){ctx.fillStyle=`rgba(170,225,255,${flash})`;ctx.fillRect(0,0,W,H);}
+            }
+            if(fx.sparks){
+                for(let i=0;i<75;i++){
+                    const x=(i*83+Math.sin(t*1.6+i)*38)%W;
+                    const y=(i*59-t*(18+(i%7)*7)+H*4)%H;
+                    const a=.18+.55*Math.abs(Math.sin(t*2+i*1.37));
+                    ctx.globalAlpha=a;ctx.fillStyle=i%5===0?"#fff0b4":"#f2b84b";ctx.shadowColor="#f6c65c";ctx.shadowBlur=8;
+                    ctx.beginPath();ctx.arc(x,y,1+(i%3)*.65,0,Math.PI*2);ctx.fill();
+                }
+            }
+            if(fx.crimson){
+                // Stylized crimson liquid-like streaks (non-gory) at the frame edges.
+                ctx.globalAlpha=.45;ctx.fillStyle="#9d1025";
+                for(let i=0;i<7;i++){
+                    const x=18+i*112+(i%2)*18, y=(t*(20+i*4)+i*173)%(H*.55);
+                    ctx.fillRect(x,0,2+(i%3),Math.min(H*.48,y));
+                    ctx.beginPath();ctx.ellipse(x+1,y,3.5,7,0,0,Math.PI*2);ctx.fill();
+                }
+            }
+            if(fx.smoke){
+                for(let i=0;i<9;i++){
+                    const x=40+i*82+Math.sin(t*.7+i)*24,y=H*.75-((t*13+i*105)%(H*.55));
+                    const r=28+(i%3)*18;const g=ctx.createRadialGradient(x,y,1,x,y,r);
+                    g.addColorStop(0,"rgba(190,205,220,.10)");g.addColorStop(1,"rgba(190,205,220,0)");
+                    ctx.fillStyle=g;ctx.fillRect(x-r,y-r,r*2,r*2);
+                }
+            }
+            ctx.restore();
+        }
+        const wesmaFilmDrawWithoutEffects = wesmaFilmDraw;
+        function wesmaFilmDraw(ctx,elapsed){
+            wesmaFilmDrawWithoutEffects(ctx,elapsed);
+            wesmaFilmDrawEffects(ctx,elapsed);
+        }
+
         function wesmaFilmDrawTeamRows(ctx,teams,accent,progress,top,gap){
             (teams||[]).slice(0,4).forEach((team,i)=>{const p=Math.max(0,Math.min(1,(progress-i*.16)/.65));if(!p)return;const y=top+i*gap;ctx.globalAlpha=p;ctx.fillStyle='rgba(3,12,20,.76)';ctx.fillRect(260,y-20,760,38);ctx.strokeStyle=accent;ctx.lineWidth=1;ctx.strokeRect(260,y-20,760,38);ctx.textAlign='left';ctx.font='bold 25px Arial,sans-serif';ctx.fillStyle='#fff';ctx.fillText(String(team.name||'Team'),285,y+1,430);ctx.textAlign='right';ctx.font='bold 16px Arial,sans-serif';ctx.fillStyle=accent;ctx.fillText('PLAY '+team.played+'  •  WIN '+team.wins+'  •  LOSS '+team.losses,995,y+1,400);});ctx.globalAlpha=1;
         }
@@ -7431,8 +7494,10 @@
                                     ${specialBadgeHtml}
                                     <!-- Dynamic Name Display with integrated Edit Pen Icon -->
                                     <div onclick="openCustomNameModal(${team.id}, '${escapeHtml(team.name)}')" class="text-xs sm:text-sm font-bold tracking-wide cursor-pointer flex-1 flex items-center justify-between hover:opacity-80 py-0.5 min-w-0" title="Click to edit name, status or delete">
-                                        <span class="leading-snug break-words pr-1 min-w-0 name-wrapper team-name-${((team.id - 1) % 5) + 1} font-black">${escapeHtml(team.name)}</span>
-                                        ${dynamicBadgeTitle ? `<span class="wesma-first-place-tagline mt-0.5 ml-0.5 text-[7px] sm:text-[8px] font-black tracking-[0.12em] text-amber-700 uppercase animate-pulse">${dynamicBadgeTitle}</span>` : ""}
+                                        <span class="flex flex-col items-start min-w-0 flex-1">
+                                            <span class="leading-snug break-words pr-1 min-w-0 name-wrapper team-name-${((team.id - 1) % 5) + 1} font-black">${escapeHtml(team.name)}</span>
+                                            ${dynamicBadgeTitle ? `<span class="wesma-first-place-tagline mt-0.5 text-[7px] sm:text-[8px] font-black tracking-[0.12em] text-amber-700 uppercase animate-pulse leading-none">${dynamicBadgeTitle}</span>` : ""}
+                                        </span>
                                         <i class="fa-solid fa-pen text-[10px] text-[#8c6239] shrink-0 ml-1 hover:scale-125 transition-all"></i>
                                     </div>
                                 </div>
@@ -7618,7 +7683,7 @@
                     try {
                         const rootResult = await runFirebaseTransaction(dbRef, current => {
                             const root = current && typeof current === "object" ? current : {};
-                            const remoteEpoch = normalizeHistoryTimestamp(root.sessionStartGuard && (root.sessionStartGuard.startedAt || root.sessionStartGuard.sessionId) || (root.teams && root.teams[0] && root.teams[0].sessionId));
+                            const remoteEpoch = normalizeHistoryTimestamp(root.sessionStartGuard && root.sessionStartGuard.active === true && (root.sessionStartGuard.startedAt || root.sessionStartGuard.sessionId) || (root.teams && root.teams[0] && root.teams[0].sessionId) || root.tournamentStartTimestamp);
                             if (remoteEpoch && remoteEpoch !== sessionNumber) return;
                             if (wesmaStableSignature(root.teams || []) !== wesmaStableSignature(teams)) return;
                             const stack = Array.isArray(root.undoHistoryStack) ? wesmaDeepClone(root.undoHistoryStack) : [];
