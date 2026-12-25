@@ -9140,6 +9140,9 @@
     let previewStopTimer = null;
     let championVideoBlob = null;
     let championVideoUrl = null;
+    let championSongAudioContext = null;
+    let championSongMediaSource = null;
+    let championSongRecordDestination = null;
 
     function songStatus(message) {
         const el = document.getElementById("wesma-champion-song-status");
@@ -9232,10 +9235,26 @@
             ];
             const mimeType = mimeCandidates.find(type => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(type)) || "";
             const videoStream = canvas.captureStream(25);
-            const audioStream = audio.captureStream ? audio.captureStream() : (audio.mozCaptureStream ? audio.mozCaptureStream() : null);
+            // Do not depend on HTMLMediaElement.captureStream(): it is missing or
+            // inconsistent in several mobile Safari/WebView versions. Web Audio
+            // provides the recording audio track on supported mobile browsers.
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass || !window.MediaStream) {
+                videoStream.getTracks().forEach(track => track.stop());
+                throw new Error("This browser does not support audio/video export. Please use an up-to-date Chrome or Safari browser.");
+            }
+            if (!championSongAudioContext) championSongAudioContext = new AudioContextClass();
+            await championSongAudioContext.resume();
+            if (!championSongMediaSource) {
+                championSongMediaSource = championSongAudioContext.createMediaElementSource(audio);
+                championSongRecordDestination = championSongAudioContext.createMediaStreamDestination();
+                championSongMediaSource.connect(championSongRecordDestination);
+                championSongMediaSource.connect(championSongAudioContext.destination);
+            }
+            const audioStream = championSongRecordDestination.stream;
             if (!audioStream || !audioStream.getAudioTracks().length) {
                 videoStream.getTracks().forEach(track => track.stop());
-                throw new Error("This browser cannot attach the selected song to the video. Try Safari or an updated Chrome browser.");
+                throw new Error("The browser could not create the song audio track for this video.");
             }
             audioStream.getAudioTracks().forEach(track => videoStream.addTrack(track));
             const chunks = [];
@@ -9315,6 +9334,36 @@
             songStatus("Share failed. Please download the video and attach it in WhatsApp.");
         }
     };
+
+    // Mobile-safe download/share fallback for browsers that ignore the
+    // download attribute on Blob URLs (notably some iOS in-app browsers).
+    const championDownloadLink = document.getElementById("wesma-champion-video-download");
+    if (championDownloadLink) {
+        championDownloadLink.addEventListener("click", async function (event) {
+            if (!championVideoBlob || !championVideoUrl) {
+                event.preventDefault();
+                songStatus("Create the video first.");
+                return;
+            }
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+            if (isIOS && navigator.share && typeof File !== "undefined") {
+                event.preventDefault();
+                const mime = championVideoBlob.type || "video/webm";
+                const ext = mime.includes("mp4") ? "mp4" : "webm";
+                const file = new File([championVideoBlob], "WESMA-Champions-" + Date.now() + "." + ext, { type: mime });
+                try {
+                    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
+                        await navigator.share({ files: [file], title: "WESMA Champions" });
+                    } else {
+                        window.open(championVideoUrl, "_blank", "noopener");
+                        songStatus("Video opened separately. Use the browser Share or Save to Files option.");
+                    }
+                } catch (error) {
+                    if (!error || error.name !== "AbortError") songStatus("Sharing was unavailable. Use the Share Video option or open the video in a new tab.");
+                }
+            }
+        });
+    }
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", installEndMatchAnimationEye, { once: true });
