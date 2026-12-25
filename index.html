@@ -2793,7 +2793,7 @@
                             // Mark already-correct Firebase team nodes as synced. If the
                             // remote node is stale, the score path performs one guarded
                             // migration before committing the first score.
-                            remoteTeamsSessionEpoch = data.teams.every(team =>
+                            remoteTeamsSessionEpoch = normalizedRemoteTeams.every(team =>
                                 team && normalizeHistoryTimestamp(team.sessionId) === activeEpochNumber
                             ) ? loadedSessionEpoch : "";
                         } else if (loadedSessionEpoch) {
@@ -4494,8 +4494,8 @@
                     // Read the server's team records first. If they are already tagged
                     // to this exact session, no guard migration is necessary.
                     const initialTeamsSnapshot = await dbRef.child("teams").once("value");
-                    const initialTeams = initialTeamsSnapshot.val();
-                    if (!Array.isArray(initialTeams) || !initialTeams.length) return false;
+                    const initialTeams = normalizeFirebaseTeamList(initialTeamsSnapshot.val());
+                    if (!initialTeams.length) return false;
                     const initialEpochs = initialTeams.map(team =>
                         normalizeHistoryTimestamp(team && team.sessionId)
                     );
@@ -4548,22 +4548,24 @@
                     }
 
                     const migration = await runFirebaseTransaction(dbRef.child("teams"), current => {
-                        if (!Array.isArray(current) || !current.length) return;
-                        const currentEpochs = current.map(team => normalizeHistoryTimestamp(team && team.sessionId));
+                        const currentTeams = normalizeFirebaseTeamList(current);
+                        if (!currentTeams.length) return;
+                        const currentEpochs = currentTeams.map(team => normalizeHistoryTimestamp(team && team.sessionId));
                         // Never let a stale device overwrite a newer session epoch.
                         if (currentEpochs.some(epoch => epoch > targetNumber)) return;
-                        if (currentEpochs.every(epoch => epoch === targetNumber)) return current;
-                        return current.map(team => team ? { ...team, sessionId: target } : team);
+                        if (currentEpochs.every(epoch => epoch === targetNumber)) return currentTeams;
+                        return currentTeams.map(team => team ? { ...team, sessionId: target } : team);
                     });
-                    if (!migration.committed || !Array.isArray(migration.value)) return false;
-                    const allMatched = migration.value.every(team =>
+                    const migratedTeams = normalizeFirebaseTeamList(migration.value);
+                    if (!migration.committed || !migratedTeams.length) return false;
+                    const allMatched = migratedTeams.every(team =>
                         team && normalizeHistoryTimestamp(team.sessionId) === targetNumber
                     );
                     if (!allMatched) return false;
                     remoteTeamsSessionEpoch = target;
                     // Refresh the merge base with the exact Firebase-confirmed records;
                     // do not replace the live UI array or any locally rendered state.
-                    teamSyncBase = wesmaDeepClone(migration.value);
+                    teamSyncBase = wesmaDeepClone(migratedTeams);
                     return true;
                 } catch (error) {
                     console.error("Firebase team session migration failed:", error);
@@ -7471,8 +7473,8 @@
                     let epochReady = false;
                     if (isMatchEnded) {
                         const endedSnapshot = await dbRef.child("teams").once("value");
-                        const endedTeams = endedSnapshot.val();
-                        epochReady = Array.isArray(endedTeams) && endedTeams.length > 0 && endedTeams.every(t => t && normalizeHistoryTimestamp(t.sessionId) === sessionNumber);
+                        const endedTeams = normalizeFirebaseTeamList(endedSnapshot.val());
+                        epochReady = endedTeams.length > 0 && endedTeams.every(t => t && normalizeHistoryTimestamp(t.sessionId) === sessionNumber);
                         if (epochReady) { remoteTeamsSessionEpoch = requestedSessionId; teamSyncBase = wesmaDeepClone(endedTeams); }
                     } else {
                         epochReady = await ensureFirebaseTeamsSessionEpoch(requestedSessionId);
@@ -7483,7 +7485,7 @@
                     }
                 }
                 const result = await runFirebaseTransaction(dbRef.child("teams"), current => {
-                    const remoteTeams = Array.isArray(current) ? wesmaDeepClone(current) : [];
+                    const remoteTeams = wesmaDeepClone(normalizeFirebaseTeamList(current));
                     if (!remoteTeams.length || !remoteTeams.every(t => t && normalizeHistoryTimestamp(t.sessionId) === sessionNumber)) {
                         blockReason = "Firebase session mismatch. Refresh all devices before correcting a score.";
                         return;
@@ -7892,8 +7894,8 @@
                         // An ended session has an intentionally inactive start guard.
                         // Verify its teams directly instead of trying to reactivate LIVE.
                         const endedTeamsSnapshot = await dbRef.child("teams").once("value");
-                        const endedTeams = endedTeamsSnapshot.val();
-                        epochReady = Array.isArray(endedTeams) && endedTeams.length > 0 && endedTeams.every(t => t && canonicalSessionKey(t.sessionId) === requestedSessionId);
+                        const endedTeams = normalizeFirebaseTeamList(endedTeamsSnapshot.val());
+                        epochReady = endedTeams.length > 0 && endedTeams.every(t => t && canonicalSessionKey(t.sessionId) === requestedSessionId);
                         if (epochReady) { remoteTeamsSessionEpoch = requestedSessionId; teamSyncBase = wesmaDeepClone(endedTeams); }
                     } else {
                         epochReady = await ensureFirebaseTeamsSessionEpoch(requestedSessionId);
@@ -7909,7 +7911,7 @@
                 let remoteUndoSnapshot = null;
                 let committedSequence = Math.max(0, Number(globalClickSequence) || 0);
                 const result = await runFirebaseTransaction(dbRef.child("teams"), currentTeams => {
-                    const remoteTeams = Array.isArray(currentTeams) ? wesmaDeepClone(currentTeams) : [];
+                    const remoteTeams = wesmaDeepClone(normalizeFirebaseTeamList(currentTeams));
 
                     // The teams node is the authoritative session fence for score commits.
                     // Unlike a root transaction, this does not download/rewrite tournament
@@ -9120,6 +9122,8 @@
     let songFile = null;
     let songObjectUrl = null;
     let songAudio = null;
+    let songAudioSourceNode = null;
+    let songAudioSourceContext = null;
     let previewStopTimer = null;
     let championVideoBlob = null;
     let championVideoUrl = null;
@@ -9167,7 +9171,9 @@
         if (songObjectUrl) URL.revokeObjectURL(songObjectUrl);
         songFile = file;
         songObjectUrl = URL.createObjectURL(file);
-        songAudio = new Audio(songObjectUrl);
+        if (!songAudio) songAudio = new Audio();
+        songAudio.pause();
+        songAudio.src = songObjectUrl;
         songAudio.preload = "metadata";
         songAudio.addEventListener("loadedmetadata", () => {
             const startEl = document.getElementById("wesma-champion-song-start");
@@ -9215,12 +9221,23 @@
             ];
             const mimeType = mimeCandidates.find(type => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(type)) || "";
             const videoStream = canvas.captureStream(25);
-            const audioStream = audio.captureStream ? audio.captureStream() : (audio.mozCaptureStream ? audio.mozCaptureStream() : null);
-            if (!audioStream || !audioStream.getAudioTracks().length) {
+            // Do not rely on HTMLMediaElement.captureStream(), which is missing or
+            // inconsistent on mobile Safari. Web Audio provides the recorder track.
+            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContextClass) {
                 videoStream.getTracks().forEach(track => track.stop());
-                throw new Error("This browser cannot attach the selected song to the video. Try Safari or an updated Chrome browser.");
+                throw new Error("ഈ ബ്രൗസറിൽ Web Audio പിന്തുണ ലഭ്യമല്ല. Updated Chrome/Safari ഉപയോഗിക്കുക.");
             }
-            audioStream.getAudioTracks().forEach(track => videoStream.addTrack(track));
+            const exportAudioContext = songAudioSourceContext || new AudioContextClass();
+            if (exportAudioContext.state === "suspended") await exportAudioContext.resume();
+            if (!songAudioSourceNode) {
+                songAudioSourceNode = exportAudioContext.createMediaElementSource(audio);
+                songAudioSourceContext = exportAudioContext;
+            }
+            const audioDestination = exportAudioContext.createMediaStreamDestination();
+            songAudioSourceNode.connect(audioDestination);
+            songAudioSourceNode.connect(exportAudioContext.destination);
+            audioDestination.stream.getAudioTracks().forEach(track => videoStream.addTrack(track));
             const chunks = [];
             recorder = new MediaRecorder(videoStream, mimeType ? { mimeType } : undefined);
             const finished = new Promise((resolve, reject) => {
@@ -9255,7 +9272,7 @@
             clearTimeout(safetyTimer);
             audio.removeEventListener("timeupdate", stopAtEnd);
             videoStream.getTracks().forEach(track => track.stop());
-            audioStream.getTracks().forEach(track => track.stop());
+            try { songAudioSourceNode && songAudioSourceNode.disconnect(); } catch (_) {}
 
             const actualType = mimeType || (chunks[0] && chunks[0].type) || "video/webm";
             championVideoBlob = new Blob(chunks, { type: actualType });
@@ -9275,6 +9292,7 @@
                 : "This browser exports WebM rather than MP4. Download/share availability in WhatsApp depends on device support."));
         } catch (error) {
             try { if (recorder && recorder.state !== "inactive") recorder.stop(); } catch (_) {}
+            try { songAudioSourceNode && songAudioSourceNode.disconnect(); } catch (_) {}
             songStatus(error.message || "Video export failed.");
         }
     };
