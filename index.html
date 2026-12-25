@@ -2821,8 +2821,25 @@
                             // An inactive reset guard must never resurrect an old session.
                             if (startGuardActive && activeEpochNumber > 0) {
                                 tournamentStartTimestamp = activeEpochNumber;
-                            } else if (data.isTournamentLocked === true || data.isMatchEnded === true) {
+                                if (!isMatchEnded) {
+                                    // The shared START guard is the canonical signal that
+                                    // this session is running. Repair a stale persisted lock
+                                    // flag on refresh instead of disabling score entry.
+                                    isTournamentLocked = false;
+                                }
+                            } else if (data.isTournamentLocked === true && data.isMatchEnded !== true) {
+                                // A genuine reset/locked state has no active score session.
+                                // An ended match is different: retain its original session
+                                // epoch so authorised post-End-Match score corrections remain
+                                // possible after refresh without creating a new session.
                                 tournamentStartTimestamp = null;
+                            } else if (data.isMatchEnded === true) {
+                                const endedSessionStart = normalizeHistoryTimestamp(
+                                    data.tournamentStartTimestamp ||
+                                    (data.lastEndedChampionSnapshot && (data.lastEndedChampionSnapshot.startedAt || data.lastEndedChampionSnapshot.sessionId)) ||
+                                    resolveRecordedScoreSessionTimestamp()
+                                );
+                                if (endedSessionStart > 0) tournamentStartTimestamp = endedSessionStart;
                             }
                         } else if (dbRef) {
                             const legacyActive = !!tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded;
@@ -2832,7 +2849,9 @@
                         // A device that has passed the DEVICE ADMIN approval gate can join
                         // the currently running shared match immediately. Do not leave the
                         // score buttons covered by the local START overlay on every reload.
-                        if (tournamentStartTimestamp && !isTournamentLocked && !isMatchEnded) {
+                        if (tournamentStartTimestamp && (!isTournamentLocked || isMatchEnded)) {
+                            // A previously ended session still allows deliberate score
+                            // corrections. Do not leave the local start overlay covering it.
                             isLocalStartGateVisible = false;
                         }
                         if (JSON.stringify(tournamentHistory) !== JSON.stringify(firebaseHistory)) {
@@ -2918,7 +2937,7 @@
             const masterBody = document.getElementById("master-body-container");
             if (!masterBody) return;
 
-            if (isTournamentLocked || isLocalStartGateVisible) {
+            if ((isTournamentLocked && !isMatchEnded) || isLocalStartGateVisible) {
                 masterBody.classList.add("app-touch-locked");
             } else {
                 masterBody.classList.remove("app-touch-locked");
@@ -7412,7 +7431,7 @@
             }
             const sessionNumber = normalizeHistoryTimestamp(tournamentStartTimestamp);
             const requestedSessionId = String(sessionNumber || tournamentStartTimestamp || "");
-            if (!sessionNumber || isTournamentLocked) {
+            if (!sessionNumber || (isTournamentLocked && !isMatchEnded)) {
                 showToast("⚠️ സജീവമായ സെഷൻ ലഭ്യമല്ല. സ്കോർ മാറ്റിയിട്ടില്ല.");
                 return;
             }
@@ -7580,7 +7599,7 @@
                 return;
             }
             if (pendingWinActionInProgress || pendingWinCommitInProgress) return;
-            if (isTournamentLocked || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
+            if ((isTournamentLocked && !isMatchEnded) || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
                 showToast("സ്കോർ രേഖപ്പെടുത്താൻ ആദ്യം START അമർത്തുക."); return;
             }
             if (isMatchEnded) showToast("Post-End-Match correction: the selected result will be saved to the same session.");
@@ -7752,7 +7771,7 @@
                 return;
             }
 
-            if (isTournamentLocked || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
+            if ((isTournamentLocked && !isMatchEnded) || !normalizeHistoryTimestamp(tournamentStartTimestamp)) {
                 showToast("മാച്ച് സെഷൻ ലഭ്യമല്ല. ആദ്യം START ചെയ്യുക.");
                 finishPendingWin();
                 return;
