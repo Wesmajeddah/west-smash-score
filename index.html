@@ -2350,62 +2350,6 @@
             return logEpochs.length ? Math.min(...logEpochs) : 0;
         }
 
-        // Recover a live session only when every Firebase team record agrees on
-        // one non-zero session epoch. This repairs stale root/guard metadata after
-        // refresh without changing scores, logs, history, or team names.
-        async function recoverConsistentLiveTeamSession(data, incomingGuard) {
-            if (!dbRef || !Array.isArray(teams) || !teams.length) return false;
-            if (data && (data.isMatchEnded === true || data.isTournamentLocked === true)) return false;
-            const epochs = teams.map(team => normalizeHistoryTimestamp(team && team.sessionId));
-            const distinct = [...new Set(epochs.filter(Boolean))];
-            if (distinct.length !== 1 || epochs.some(epoch => !epoch)) return false;
-            const target = distinct[0];
-            const guardEpoch = normalizeHistoryTimestamp(incomingGuard && (incomingGuard.startedAt || incomingGuard.sessionId));
-            const rootEpoch = normalizeHistoryTimestamp(data && data.tournamentStartTimestamp);
-            if (guardEpoch > target) return false; // Never overwrite a newer shared session.
-            if (guardEpoch === target && incomingGuard && incomingGuard.active === true && rootEpoch === target) return false;
-            try {
-                const result = await new Promise((resolve, reject) => {
-                    dbRef.child("sessionStartGuard").transaction(current => {
-                        const existing = current && typeof current === "object" ? current : {};
-                        const existingEpoch = normalizeHistoryTimestamp(existing.startedAt || existing.sessionId);
-                        if (existingEpoch > target) return;
-                        if (existing.active === true && existingEpoch === target) return existing;
-                        return {
-                            ...existing,
-                            active: true,
-                            startedAt: target,
-                            sessionId: String(target),
-                            token: existing.token || `recovered-${target}`
-                        };
-                    }, (error, committed, snapshot) => {
-                        if (error) reject(error);
-                        else resolve({ committed: !!committed, value: snapshot ? snapshot.val() : null });
-                    }, false);
-                });
-                const guard = result.value;
-                const confirmedEpoch = normalizeHistoryTimestamp(guard && (guard.startedAt || guard.sessionId));
-                if (!guard || guard.active !== true || confirmedEpoch !== target) return false;
-                await dbRef.update({
-                    tournamentStartTimestamp: target,
-                    isMatchEnded: false,
-                    isTournamentLocked: false
-                });
-                tournamentStartTimestamp = target;
-                isMatchEnded = false;
-                isTournamentLocked = false;
-                startGuardActive = true;
-                isLocalStartGateVisible = false;
-                remoteTeamsSessionEpoch = String(target);
-                teamSyncBase = wesmaDeepClone(teams);
-                console.info("Recovered consistent live session metadata", { target, previousRootEpoch: rootEpoch, previousGuardEpoch: guardEpoch });
-                return true;
-            } catch (error) {
-                console.error("Consistent live session recovery failed:", error);
-                return false;
-            }
-        }
-
         async function resumeExistingMatchSession(sessionTimestamp) {
             const safeStart = normalizeHistoryTimestamp(sessionTimestamp);
             if (!safeStart) return false;
@@ -2841,8 +2785,23 @@
                         const activeEpochNumber = incomingGuard && incomingGuard.active === true
                             ? normalizeHistoryTimestamp(incomingGuard.startedAt || incomingGuard.sessionId || data.tournamentStartTimestamp)
                             : 0;
-                        const loadedSessionEpoch = activeEpochNumber > 0
-                            ? String(activeEpochNumber)
+                        // Older builds could leave an inactive/reset guard behind while
+                        // every Firebase team already belongs to the newer, still-running
+                        // session. In that case the consistent team epoch is safer than
+                        // the stale root timestamp/guard value. Only adopt it when the root
+                        // is explicitly neither ended nor locked and ALL teams agree.
+                        const teamEpochs = incomingTeams.map(team => normalizeHistoryTimestamp(team && team.sessionId));
+                        const oneConsistentTeamEpoch = teamEpochs.length > 0 && teamEpochs[0] > 0 &&
+                            teamEpochs.every(epoch => epoch === teamEpochs[0]);
+                        const rootEpoch = normalizeHistoryTimestamp(data.tournamentStartTimestamp);
+                        const recoverInactiveGuardEpoch = !(incomingGuard && incomingGuard.active === true) &&
+                            data.isMatchEnded !== true && data.isTournamentLocked !== true &&
+                            oneConsistentTeamEpoch && (!rootEpoch || teamEpochs[0] > rootEpoch);
+                        const effectiveEpochNumber = activeEpochNumber > 0
+                            ? activeEpochNumber
+                            : (recoverInactiveGuardEpoch ? teamEpochs[0] : rootEpoch);
+                        const loadedSessionEpoch = effectiveEpochNumber > 0
+                            ? String(effectiveEpochNumber)
                             : String((incomingGuard && incomingGuard.sessionId) || "");
                         if (incomingGuard && incomingGuard.active === true && loadedSessionEpoch) {
                             incomingTeams.forEach(team => { if (team) team.sessionId = loadedSessionEpoch; });
@@ -2850,8 +2809,12 @@
                             // remote node is stale, the score path performs one guarded
                             // migration before committing the first score.
                             remoteTeamsSessionEpoch = data.teams.every(team =>
-                                team && normalizeHistoryTimestamp(team.sessionId) === activeEpochNumber
+                                team && normalizeHistoryTimestamp(team.sessionId) === effectiveEpochNumber
                             ) ? loadedSessionEpoch : "";
+                        } else if (recoverInactiveGuardEpoch && loadedSessionEpoch) {
+                            // Leave the guard marked unsynced so the first score performs
+                            // the guarded Firebase repair before accepting any points.
+                            remoteTeamsSessionEpoch = "";
                         } else if (loadedSessionEpoch) {
                             incomingTeams.forEach(team => { if (team && !team.sessionId) team.sessionId = loadedSessionEpoch; });
                             remoteTeamsSessionEpoch = "";
@@ -2875,9 +2838,11 @@
                             const savedName = teamNameOverrides[String(team.id)];
                             if (savedName) team.name = savedName;
                         });
-                        tournamentStartTimestamp = activeEpochNumber > 0
-                            ? activeEpochNumber
-                            : (data.tournamentStartTimestamp || null);
+                        // Always keep this clock anchor in milliseconds. Firebase data
+                        // written by older builds may contain a 10-digit seconds value.
+                        tournamentStartTimestamp = effectiveEpochNumber > 0
+                            ? effectiveEpochNumber
+                            : (normalizeHistoryTimestamp(data.tournamentStartTimestamp) || null);
                         lastActionTimestamp = data.lastActionTimestamp || null;
                         historyDeletedKeys = Array.isArray(data.historyDeletedKeys) ? data.historyDeletedKeys : historyDeletedKeys;
                         const firebaseHistory = dedupeHistoryRecords(data.tournamentHistory || []);
@@ -2929,24 +2894,6 @@
                             dbRef.child("sessionStartGuard").transaction(current => current || { active: legacyActive, startedAt: tournamentStartTimestamp || null }, () => {}, false);
                             startGuardActive = legacyActive;
                         }
-                        // Repair the exact failure seen in Firebase: all team nodes carry
-                        // the same current session ID, while root tournamentStartTimestamp
-                        // and an inactive sessionStartGuard still point to an older session.
-                        // This is safe only for an unlocked, non-ended tournament with a
-                        // unanimous team epoch; no score/history payload is rewritten.
-                        if (!isMatchEnded && !isTournamentLocked) {
-                            recoverConsistentLiveTeamSession(data, incomingGuard).then(recovered => {
-                                if (recovered) {
-                                    updateMatchStatusBadge();
-                                    updateMainTopLastDefeatedBar();
-                                    updateStartButtonState();
-                                    refreshLiveTimerDisplay();
-                                    render();
-                                    applyTouchLockState();
-                                }
-                            }).catch(error => console.error("Live session recovery callback failed:", error));
-                        }
-
                         // A device that has passed the DEVICE ADMIN approval gate can join
                         // the currently running shared match immediately. Do not leave the
                         // score buttons covered by the local START overlay on every reload.
@@ -4584,9 +4531,13 @@
                     const rootSnapshot = await dbRef.once("value");
                     const root = rootSnapshot.val() || {};
                     const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                    if (rootEpoch !== targetNumber || root.isMatchEnded === true || root.isTournamentLocked === true) {
+                    const teamsAlreadyAgreeWithTarget = initialEpochs.every(epoch => epoch === targetNumber);
+                    const safeStaleRootClockRecovery = teamsAlreadyAgreeWithTarget &&
+                        (!rootEpoch || targetNumber > rootEpoch);
+                    if ((rootEpoch !== targetNumber && !safeStaleRootClockRecovery) || root.isMatchEnded === true || root.isTournamentLocked === true) {
                         console.warn("Session sync blocked: Firebase root does not confirm this exact LIVE session.", {
-                            target, rootEpoch, isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
+                            target, rootEpoch, teamsAlreadyAgreeWithTarget,
+                            isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
                         });
                         return false;
                     }
@@ -4634,6 +4585,17 @@
                         team && normalizeHistoryTimestamp(team.sessionId) === targetNumber
                     );
                     if (!allMatched) return false;
+                    if (safeStaleRootClockRecovery) {
+                        // Repair only the stale session clock after every Firebase team
+                        // has independently confirmed the same newer epoch. This avoids
+                        // turning a 10-digit legacy seconds value into a multi-day timer.
+                        const clockRepair = await runFirebaseTransaction(dbRef.child("tournamentStartTimestamp"), current => {
+                            const currentEpoch = normalizeHistoryTimestamp(current);
+                            if (currentEpoch > targetNumber) return;
+                            return targetNumber;
+                        });
+                        if (!clockRepair.committed || normalizeHistoryTimestamp(clockRepair.value) !== targetNumber) return false;
+                    }
                     remoteTeamsSessionEpoch = target;
                     // Refresh the merge base with the exact Firebase-confirmed records;
                     // do not replace the live UI array or any locally rendered state.
@@ -4684,11 +4646,9 @@
                     const mergedNames = mergeChangedObjectSnapshot(currentNames, baseNames, localNames);
 
                     const guard = root.sessionStartGuard && typeof root.sessionStartGuard === "object" ? root.sessionStartGuard : {};
-                    // An inactive guard is historical metadata, not the live score fence.
-                    // Prefer an active guard; otherwise compare the unanimous team epoch.
-                    const remoteEpoch = String((guard.active === true && (guard.startedAt || guard.sessionId)) || (currentTeams[0] && currentTeams[0].sessionId) || "");
+                    const remoteEpoch = String(guard.sessionId || (guard.active === true && Number(guard.startedAt) > 0 ? guard.startedAt : "") || (currentTeams[0] && currentTeams[0].sessionId) || "");
                     const localEpoch = String((localTeams[0] && localTeams[0].sessionId) || "");
-                    if (remoteEpoch && localEpoch && normalizeHistoryTimestamp(remoteEpoch) !== normalizeHistoryTimestamp(localEpoch)) return;
+                    if (remoteEpoch && localEpoch && remoteEpoch !== localEpoch) return;
 
                     let seq = Math.max(Number(root.globalClickSequence) || 0, Number(globalClickSequence) || 0);
                     const undoStack = Array.isArray(root.undoHistoryStack) ? wesmaDeepClone(root.undoHistoryStack) : [];
@@ -4821,7 +4781,8 @@
                 return false;
             }
 
-            const sessionDurationMs = tournamentStartTimestamp ? Math.max(0, Date.now() - Number(tournamentStartTimestamp)) : 0;
+            const normalizedSessionStart = normalizeHistoryTimestamp(tournamentStartTimestamp);
+            const sessionDurationMs = normalizedSessionStart ? Math.max(0, Date.now() - normalizedSessionStart) : 0;
             const totalPlays = Number.isFinite(Number(sourceTotalPlays)) ? Number(sourceTotalPlays) : calculateTotalPlays();
             if (totalPlays === 0 && (!teamsToArchive.some(t => t.wins > 0 || (t.losses || 0) > 0))) return false;
             // History policy: do not create a permanent session record for a session
@@ -4830,7 +4791,7 @@
             if (sessionDurationMs < 60 * 60 * 1000) return false;
 
             const sessionDurationMins = Math.floor(sessionDurationMs / 60000);
-            const dateStr = new Date(tournamentStartTimestamp || Date.now()).toLocaleDateString('en-GB', {
+            const dateStr = new Date(normalizedSessionStart || Date.now()).toLocaleDateString('en-GB', {
                 day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
             });
             const record = {
@@ -6905,17 +6866,6 @@
             const end=document.getElementById('wesma-film-end');
             const status=document.getElementById('wesma-film-status');
             const sharedStatus=document.getElementById('wesma-film-shared-status');
-            // Optional, user-selectable cinematic overlays. This panel is added
-            // beside the existing film canvas without changing scoring or data UI.
-            if(!document.getElementById('wesma-film-effects-panel')){
-                const panel=document.createElement('div');
-                panel.id='wesma-film-effects-panel';
-                panel.style.cssText='margin:10px 0;padding:10px;border:1px solid rgba(216,173,69,.55);border-radius:12px;background:rgba(5,18,31,.94);color:#fff;font:13px Arial,sans-serif;';
-                panel.innerHTML='<div style="font-weight:800;color:#e8c46f;margin-bottom:8px">✨ CINEMATIC EFFECTS</div><div style="display:flex;flex-wrap:wrap;gap:10px">'+[
-                    ['lightning','⚡ Lightning'],['crimson','🩸 Crimson Drip (stylized)'],['gold','✨ Golden Sparks'],['smoke','🌫️ Smoke & Light']
-                ].map(([id,label])=>'<label style="display:flex;align-items:center;gap:5px;cursor:pointer"><input type="checkbox" data-wesma-effect="'+id+'" style="accent-color:#d8ad45">'+label+'</label>').join('')+'</div><div style="font-size:10px;opacity:.72;margin-top:7px">Select any combination. Effects appear in preview and exported video.</div>';
-                canvas.parentElement.appendChild(panel);
-            }
             if(!wesmaCinematicImages.length){
                 wesmaCinematicImages=WESMA_CINEMATIC_SCENES.map((src,index)=>{
                     const image=new Image();
@@ -7037,54 +6987,6 @@
             return {start:a,duration:b-a};
         }
 
-        function wesmaFilmApplySelectedEffects(ctx, elapsed){
-            const enabled=id=>!!document.querySelector('[data-wesma-effect="'+id+'"]:checked');
-            const t=Math.max(0,Number(elapsed)||0), W=720, H=1280;
-            if(enabled('lightning')){
-                const pulse=(Math.sin(t*5.1)+1)/2;
-                if(pulse>.68){
-                    ctx.save();ctx.globalAlpha=.28+(pulse-.68)*1.7;
-                    ctx.strokeStyle='#c9edff';ctx.shadowColor='#65baff';ctx.shadowBlur=24;ctx.lineWidth=4;
-                    const x=90+((Math.sin(t*2.7)+1)*.5)*110;
-                    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x-24,115);ctx.lineTo(x+18,205);ctx.lineTo(x-35,310);ctx.stroke();
-                    ctx.restore();
-                }
-            }
-            if(enabled('crimson')){
-                // Abstract crimson liquid-like streaks; deliberately non-graphic.
-                ctx.save();ctx.globalAlpha=.34;
-                for(let i=0;i<5;i++){
-                    const x=35+i*158, phase=(t*72+i*91)%210, length=24+(i%3)*18;
-                    const grad=ctx.createLinearGradient(x,0,x,phase+length);
-                    grad.addColorStop(0,'rgba(115,0,18,0)');grad.addColorStop(.65,'rgba(180,12,34,.8)');grad.addColorStop(1,'rgba(95,0,15,.05)');
-                    ctx.fillStyle=grad;ctx.beginPath();ctx.moveTo(x,0);ctx.quadraticCurveTo(x+8,phase*.2,x+3,phase);ctx.quadraticCurveTo(x+1,phase+length,x-4,phase);ctx.closePath();ctx.fill();
-                }
-                ctx.restore();
-            }
-            if(enabled('gold')){
-                ctx.save();ctx.globalCompositeOperation='screen';
-                for(let i=0;i<28;i++){
-                    const x=(i*97+Math.sin(t*1.8+i)*35)%W;
-                    const y=(i*173-t*(28+(i%4)*9)+H*3)%H;
-                    const r=1.2+(i%4)*.65;
-                    ctx.globalAlpha=.25+.55*((Math.sin(t*4+i)+1)/2);
-                    ctx.fillStyle=i%3?'#ffd77a':'#fff4c4';ctx.shadowColor='#ffbd45';ctx.shadowBlur=10;
-                    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
-                }
-                ctx.restore();
-            }
-            if(enabled('smoke')){
-                ctx.save();ctx.globalAlpha=.14;
-                for(let i=0;i<3;i++){
-                    const x=110+i*250+Math.sin(t*.65+i)*35, y=H*.72+Math.cos(t*.8+i)*65;
-                    const g=ctx.createRadialGradient(x,y,8,x,y,190);
-                    g.addColorStop(0,'rgba(190,215,235,.38)');g.addColorStop(1,'rgba(120,160,190,0)');
-                    ctx.fillStyle=g;ctx.fillRect(x-190,y-190,380,380);
-                }
-                ctx.restore();
-            }
-        }
-
         function wesmaFilmDraw(ctx,elapsed){
             const W=720,H=1280;
             const sets=window.wesmaFilmRankings||{first:[]};
@@ -7139,7 +7041,6 @@
                 beam.addColorStop(.5,'rgba(160,210,255,.10)');
                 beam.addColorStop(1,'rgba(255,255,255,0)');
                 ctx.fillStyle=beam;ctx.fillRect(0,0,W,H);ctx.restore();
-                wesmaFilmApplySelectedEffects(ctx,t);
                 return;
             }
 
@@ -7356,7 +7257,6 @@
             ctx.fillStyle=vignette;
             ctx.fillRect(0,0,W,H);
             ctx.restore();
-            wesmaFilmApplySelectedEffects(ctx,t);
         }
 
         function wesmaFilmDrawTeamRows(ctx,teams,accent,progress,top,gap){
