@@ -2350,6 +2350,62 @@
             return logEpochs.length ? Math.min(...logEpochs) : 0;
         }
 
+        // Recover a live session only when every Firebase team record agrees on
+        // one non-zero session epoch. This repairs stale root/guard metadata after
+        // refresh without changing scores, logs, history, or team names.
+        async function recoverConsistentLiveTeamSession(data, incomingGuard) {
+            if (!dbRef || !Array.isArray(teams) || !teams.length) return false;
+            if (data && (data.isMatchEnded === true || data.isTournamentLocked === true)) return false;
+            const epochs = teams.map(team => normalizeHistoryTimestamp(team && team.sessionId));
+            const distinct = [...new Set(epochs.filter(Boolean))];
+            if (distinct.length !== 1 || epochs.some(epoch => !epoch)) return false;
+            const target = distinct[0];
+            const guardEpoch = normalizeHistoryTimestamp(incomingGuard && (incomingGuard.startedAt || incomingGuard.sessionId));
+            const rootEpoch = normalizeHistoryTimestamp(data && data.tournamentStartTimestamp);
+            if (guardEpoch > target) return false; // Never overwrite a newer shared session.
+            if (guardEpoch === target && incomingGuard && incomingGuard.active === true && rootEpoch === target) return false;
+            try {
+                const result = await new Promise((resolve, reject) => {
+                    dbRef.child("sessionStartGuard").transaction(current => {
+                        const existing = current && typeof current === "object" ? current : {};
+                        const existingEpoch = normalizeHistoryTimestamp(existing.startedAt || existing.sessionId);
+                        if (existingEpoch > target) return;
+                        if (existing.active === true && existingEpoch === target) return existing;
+                        return {
+                            ...existing,
+                            active: true,
+                            startedAt: target,
+                            sessionId: String(target),
+                            token: existing.token || `recovered-${target}`
+                        };
+                    }, (error, committed, snapshot) => {
+                        if (error) reject(error);
+                        else resolve({ committed: !!committed, value: snapshot ? snapshot.val() : null });
+                    }, false);
+                });
+                const guard = result.value;
+                const confirmedEpoch = normalizeHistoryTimestamp(guard && (guard.startedAt || guard.sessionId));
+                if (!guard || guard.active !== true || confirmedEpoch !== target) return false;
+                await dbRef.update({
+                    tournamentStartTimestamp: target,
+                    isMatchEnded: false,
+                    isTournamentLocked: false
+                });
+                tournamentStartTimestamp = target;
+                isMatchEnded = false;
+                isTournamentLocked = false;
+                startGuardActive = true;
+                isLocalStartGateVisible = false;
+                remoteTeamsSessionEpoch = String(target);
+                teamSyncBase = wesmaDeepClone(teams);
+                console.info("Recovered consistent live session metadata", { target, previousRootEpoch: rootEpoch, previousGuardEpoch: guardEpoch });
+                return true;
+            } catch (error) {
+                console.error("Consistent live session recovery failed:", error);
+                return false;
+            }
+        }
+
         async function resumeExistingMatchSession(sessionTimestamp) {
             const safeStart = normalizeHistoryTimestamp(sessionTimestamp);
             if (!safeStart) return false;
@@ -2873,6 +2929,24 @@
                             dbRef.child("sessionStartGuard").transaction(current => current || { active: legacyActive, startedAt: tournamentStartTimestamp || null }, () => {}, false);
                             startGuardActive = legacyActive;
                         }
+                        // Repair the exact failure seen in Firebase: all team nodes carry
+                        // the same current session ID, while root tournamentStartTimestamp
+                        // and an inactive sessionStartGuard still point to an older session.
+                        // This is safe only for an unlocked, non-ended tournament with a
+                        // unanimous team epoch; no score/history payload is rewritten.
+                        if (!isMatchEnded && !isTournamentLocked) {
+                            recoverConsistentLiveTeamSession(data, incomingGuard).then(recovered => {
+                                if (recovered) {
+                                    updateMatchStatusBadge();
+                                    updateMainTopLastDefeatedBar();
+                                    updateStartButtonState();
+                                    refreshLiveTimerDisplay();
+                                    render();
+                                    applyTouchLockState();
+                                }
+                            }).catch(error => console.error("Live session recovery callback failed:", error));
+                        }
+
                         // A device that has passed the DEVICE ADMIN approval gate can join
                         // the currently running shared match immediately. Do not leave the
                         // score buttons covered by the local START overlay on every reload.
@@ -4510,17 +4584,9 @@
                     const rootSnapshot = await dbRef.once("value");
                     const root = rootSnapshot.val() || {};
                     const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                    const rootGuard = root.sessionStartGuard && typeof root.sessionStartGuard === "object"
-                        ? root.sessionStartGuard : null;
-                    const guardEpoch = normalizeHistoryTimestamp(rootGuard && (rootGuard.startedAt || rootGuard.sessionId));
-                    // The active session guard is the canonical LIVE-session authority.
-                    // Legacy root flags can remain stale after End Match/refresh; do not
-                    // let those flags block a safe team-epoch repair when the exact guard
-                    // and root timestamp both identify this same session.
-                    if (rootEpoch !== targetNumber || !rootGuard || rootGuard.active !== true || guardEpoch !== targetNumber) {
-                        console.warn("Session sync blocked: Firebase does not confirm the exact active session guard.", {
-                            target, rootEpoch, guardEpoch, guardActive: rootGuard && rootGuard.active,
-                            isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
+                    if (rootEpoch !== targetNumber || root.isMatchEnded === true || root.isTournamentLocked === true) {
+                        console.warn("Session sync blocked: Firebase root does not confirm this exact LIVE session.", {
+                            target, rootEpoch, isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
                         });
                         return false;
                     }
@@ -4618,9 +4684,11 @@
                     const mergedNames = mergeChangedObjectSnapshot(currentNames, baseNames, localNames);
 
                     const guard = root.sessionStartGuard && typeof root.sessionStartGuard === "object" ? root.sessionStartGuard : {};
-                    const remoteEpoch = String(guard.sessionId || (guard.active === true && Number(guard.startedAt) > 0 ? guard.startedAt : "") || (currentTeams[0] && currentTeams[0].sessionId) || "");
+                    // An inactive guard is historical metadata, not the live score fence.
+                    // Prefer an active guard; otherwise compare the unanimous team epoch.
+                    const remoteEpoch = String((guard.active === true && (guard.startedAt || guard.sessionId)) || (currentTeams[0] && currentTeams[0].sessionId) || "");
                     const localEpoch = String((localTeams[0] && localTeams[0].sessionId) || "");
-                    if (remoteEpoch && localEpoch && remoteEpoch !== localEpoch) return;
+                    if (remoteEpoch && localEpoch && normalizeHistoryTimestamp(remoteEpoch) !== normalizeHistoryTimestamp(localEpoch)) return;
 
                     let seq = Math.max(Number(root.globalClickSequence) || 0, Number(globalClickSequence) || 0);
                     const undoStack = Array.isArray(root.undoHistoryStack) ? wesmaDeepClone(root.undoHistoryStack) : [];
@@ -6092,18 +6160,9 @@
             // History snapshot timestamps are the fallback after End Match / reload.
             const endedSnapshot = lastEndedChampionSnapshot && typeof lastEndedChampionSnapshot === "object"
                 ? lastEndedChampionSnapshot : null;
-            // A stale root/local tournamentStartTimestamp must not resurrect an old
-            // session clock after its start guard is inactive. While LIVE, the active
-            // guard-backed timestamp is authoritative; after End Match use the frozen
-            // champion snapshot; otherwise show no running session duration.
-            const activeStartedAt = startGuardActive
-                ? normalizeHistoryTimestamp(tournamentStartTimestamp)
-                : 0;
-            const endedStartedAt = (isMatchEnded || isTournamentLocked)
-                ? normalizeHistoryTimestamp(endedSnapshot && (endedSnapshot.startedAt || endedSnapshot.sessionId))
-                : 0;
-            const startedAt = activeStartedAt || endedStartedAt;
-            const isEnded = !!((isMatchEnded || isTournamentLocked) && endedStartedAt);
+            const startedAt = normalizeHistoryTimestamp(tournamentStartTimestamp)
+                || normalizeHistoryTimestamp(endedSnapshot && (endedSnapshot.startedAt || endedSnapshot.sessionId));
+            const isEnded = !!(isMatchEnded || isTournamentLocked);
             const endedAt = isEnded
                 ? (normalizeHistoryTimestamp(endedSnapshot && endedSnapshot.endedAt)
                     || normalizeHistoryTimestamp(lastActionTimestamp))
@@ -9140,9 +9199,6 @@
     let previewStopTimer = null;
     let championVideoBlob = null;
     let championVideoUrl = null;
-    let championSongAudioContext = null;
-    let championSongMediaSource = null;
-    let championSongRecordDestination = null;
 
     function songStatus(message) {
         const el = document.getElementById("wesma-champion-song-status");
@@ -9235,26 +9291,10 @@
             ];
             const mimeType = mimeCandidates.find(type => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(type)) || "";
             const videoStream = canvas.captureStream(25);
-            // Do not depend on HTMLMediaElement.captureStream(): it is missing or
-            // inconsistent in several mobile Safari/WebView versions. Web Audio
-            // provides the recording audio track on supported mobile browsers.
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextClass || !window.MediaStream) {
-                videoStream.getTracks().forEach(track => track.stop());
-                throw new Error("This browser does not support audio/video export. Please use an up-to-date Chrome or Safari browser.");
-            }
-            if (!championSongAudioContext) championSongAudioContext = new AudioContextClass();
-            await championSongAudioContext.resume();
-            if (!championSongMediaSource) {
-                championSongMediaSource = championSongAudioContext.createMediaElementSource(audio);
-                championSongRecordDestination = championSongAudioContext.createMediaStreamDestination();
-                championSongMediaSource.connect(championSongRecordDestination);
-                championSongMediaSource.connect(championSongAudioContext.destination);
-            }
-            const audioStream = championSongRecordDestination.stream;
+            const audioStream = audio.captureStream ? audio.captureStream() : (audio.mozCaptureStream ? audio.mozCaptureStream() : null);
             if (!audioStream || !audioStream.getAudioTracks().length) {
                 videoStream.getTracks().forEach(track => track.stop());
-                throw new Error("The browser could not create the song audio track for this video.");
+                throw new Error("This browser cannot attach the selected song to the video. Try Safari or an updated Chrome browser.");
             }
             audioStream.getAudioTracks().forEach(track => videoStream.addTrack(track));
             const chunks = [];
@@ -9334,36 +9374,6 @@
             songStatus("Share failed. Please download the video and attach it in WhatsApp.");
         }
     };
-
-    // Mobile-safe download/share fallback for browsers that ignore the
-    // download attribute on Blob URLs (notably some iOS in-app browsers).
-    const championDownloadLink = document.getElementById("wesma-champion-video-download");
-    if (championDownloadLink) {
-        championDownloadLink.addEventListener("click", async function (event) {
-            if (!championVideoBlob || !championVideoUrl) {
-                event.preventDefault();
-                songStatus("Create the video first.");
-                return;
-            }
-            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-            if (isIOS && navigator.share && typeof File !== "undefined") {
-                event.preventDefault();
-                const mime = championVideoBlob.type || "video/webm";
-                const ext = mime.includes("mp4") ? "mp4" : "webm";
-                const file = new File([championVideoBlob], "WESMA-Champions-" + Date.now() + "." + ext, { type: mime });
-                try {
-                    if (!navigator.canShare || navigator.canShare({ files: [file] })) {
-                        await navigator.share({ files: [file], title: "WESMA Champions" });
-                    } else {
-                        window.open(championVideoUrl, "_blank", "noopener");
-                        songStatus("Video opened separately. Use the browser Share or Save to Files option.");
-                    }
-                } catch (error) {
-                    if (!error || error.name !== "AbortError") songStatus("Sharing was unavailable. Use the Share Video option or open the video in a new tab.");
-                }
-            }
-        });
-    }
 
     if (document.readyState === "loading") {
         document.addEventListener("DOMContentLoaded", installEndMatchAnimationEye, { once: true });
