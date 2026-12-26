@@ -2808,10 +2808,7 @@
                             // Mark already-correct Firebase team nodes as synced. If the
                             // remote node is stale, the score path performs one guarded
                             // migration before committing the first score.
-                            // Use the normalized list here. Firebase may return a sparse/numeric-keyed
-                            // object for /teams; calling .every() on the raw object throws
-                            // and aborts the rest of this listener (including LIVE unlock).
-                            remoteTeamsSessionEpoch = normalizedRemoteTeams.every(team =>
+                            remoteTeamsSessionEpoch = data.teams.every(team =>
                                 team && normalizeHistoryTimestamp(team.sessionId) === activeEpochNumber
                             ) ? loadedSessionEpoch : "";
                         } else if (recoverTeamEpoch && loadedSessionEpoch) {
@@ -4516,9 +4513,8 @@
                     // Read the server's team records first. If they are already tagged
                     // to this exact session, no guard migration is necessary.
                     const initialTeamsSnapshot = await dbRef.child("teams").once("value");
-                    const initialTeamsRaw = initialTeamsSnapshot.val();
-                    const initialTeams = normalizeFirebaseTeamList(initialTeamsRaw);
-                    if (!initialTeams.length) return false;
+                    const initialTeams = initialTeamsSnapshot.val();
+                    if (!Array.isArray(initialTeams) || !initialTeams.length) return false;
                     const initialEpochs = initialTeams.map(team =>
                         normalizeHistoryTimestamp(team && team.sessionId)
                     );
@@ -4533,16 +4529,9 @@
                     const rootSnapshot = await dbRef.once("value");
                     const root = rootSnapshot.val() || {};
                     const rootEpoch = normalizeHistoryTimestamp(root.tournamentStartTimestamp);
-                    const rootGuard = root.sessionStartGuard && typeof root.sessionStartGuard === "object" ? root.sessionStartGuard : null;
-                    const rootGuardEpoch = normalizeHistoryTimestamp(rootGuard && (rootGuard.startedAt || rootGuard.sessionId));
-                    const guardConfirmsLiveTarget = !!(rootGuard && rootGuard.active === true &&
-                        rootGuardEpoch === targetNumber && root.isMatchEnded !== true);
                     const allTeamsAlreadyConfirmTarget = initialEpochs.length > 0 && initialEpochs.every(epoch => epoch === targetNumber);
                     const safeStaleRootRecovery = allTeamsAlreadyConfirmTarget && (!rootEpoch || targetNumber > rootEpoch);
-                    // A valid active sessionStartGuard is authoritative. A stale
-                    // isTournamentLocked root flag must not prevent repairing team epochs.
-                    if ((!guardConfirmsLiveTarget && rootEpoch !== targetNumber && !safeStaleRootRecovery) ||
-                        root.isMatchEnded === true || (root.isTournamentLocked === true && !guardConfirmsLiveTarget)) {
+                    if ((rootEpoch !== targetNumber && !safeStaleRootRecovery) || root.isMatchEnded === true || root.isTournamentLocked === true) {
                         console.warn("Session sync blocked: Firebase root does not confirm this exact LIVE session.", {
                             target, rootEpoch, allTeamsAlreadyConfirmTarget, isMatchEnded: root.isMatchEnded, isTournamentLocked: root.isTournamentLocked
                         });
@@ -4580,13 +4569,12 @@
                     }
 
                     const migration = await runFirebaseTransaction(dbRef.child("teams"), current => {
-                        const normalizedCurrent = normalizeFirebaseTeamList(current);
-                        if (!normalizedCurrent.length) return;
-                        const currentEpochs = normalizedCurrent.map(team => normalizeHistoryTimestamp(team && team.sessionId));
+                        if (!Array.isArray(current) || !current.length) return;
+                        const currentEpochs = current.map(team => normalizeHistoryTimestamp(team && team.sessionId));
                         // Never let a stale device overwrite a newer session epoch.
                         if (currentEpochs.some(epoch => epoch > targetNumber)) return;
-                        if (currentEpochs.every(epoch => epoch === targetNumber)) return normalizedCurrent;
-                        return normalizedCurrent.map(team => team ? { ...team, sessionId: target } : team);
+                        if (currentEpochs.every(epoch => epoch === targetNumber)) return current;
+                        return current.map(team => team ? { ...team, sessionId: target } : team);
                     });
                     if (!migration.committed || !Array.isArray(migration.value)) return false;
                     const allMatched = migration.value.every(team =>
@@ -7362,27 +7350,16 @@
                     const dest=wesmaFilmAudioContext.createMediaStreamDestination();gain.connect(dest);
                     const video=canvas.captureStream(30);
                     stream=new MediaStream([...video.getVideoTracks(),...dest.stream.getAudioTracks()]);
-                    const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
+                    const mime=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t))||'';
                     wesmaFilmChunks=[];
                     wesmaFilmRecorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
                     wesmaFilmRecorder.ondataavailable=e=>{if(e.data&&e.data.size)wesmaFilmChunks.push(e.data);};
                     wesmaFilmRecorder.onstop=()=>{
-                        if(!wesmaFilmChunks.length){if(status)status.textContent='Video recording returned no data. Please try again.';return;}
-                        const actualType=wesmaFilmRecorder.mimeType||mime||'video/webm';
-                        const ext=actualType.toLowerCase().includes('mp4')?'mp4':'webm';
-                        const blob=new Blob(wesmaFilmChunks,{type:actualType});
-                        const url=URL.createObjectURL(blob);
-                        // Mobile browsers often block downloads initiated after an
-                        // asynchronous recording. Present a real user-tappable link.
-                        if(status){
-                            status.textContent='';
-                            const label=document.createElement('span');
-                            label.textContent='Video ready ('+ext.toUpperCase()+'). ';
-                            const a=document.createElement('a');
-                            a.href=url;a.download='WESMA-Champions-Cinematic-Film.'+ext;
-                            a.textContent='TAP HERE TO DOWNLOAD';a.style.cssText='display:inline-block;margin:8px;padding:10px 14px;background:#f6d77f;color:#17100a;border-radius:9px;font-weight:900;text-decoration:underline;';
-                            status.append(label,a);
-                        }
+                        if(!wesmaFilmChunks.length)return;
+                        const blob=new Blob(wesmaFilmChunks,{type:wesmaFilmRecorder.mimeType||'video/webm'});
+                        const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='WESMA-Champions-Cinematic-Film.webm';document.body.appendChild(a);a.click();a.remove();
+                        setTimeout(()=>URL.revokeObjectURL(url),30000);
+                        if(status)status.textContent='Champion-only film created with the shared music portion.';
                         stream.getTracks().forEach(track=>track.stop());
                     };
                     wesmaFilmRecorder.start(250);
@@ -7608,7 +7585,7 @@
                     }
                 }
                 const result = await runFirebaseTransaction(dbRef.child("teams"), current => {
-                    const remoteTeams = normalizeFirebaseTeamList(current);
+                    const remoteTeams = Array.isArray(current) ? wesmaDeepClone(current) : [];
                     if (!remoteTeams.length || !remoteTeams.every(t => t && normalizeHistoryTimestamp(t.sessionId) === sessionNumber)) {
                         blockReason = "Firebase session mismatch. Refresh all devices before correcting a score.";
                         return;
@@ -8034,7 +8011,7 @@
                 let remoteUndoSnapshot = null;
                 let committedSequence = Math.max(0, Number(globalClickSequence) || 0);
                 const result = await runFirebaseTransaction(dbRef.child("teams"), currentTeams => {
-                    const remoteTeams = normalizeFirebaseTeamList(currentTeams);
+                    const remoteTeams = Array.isArray(currentTeams) ? wesmaDeepClone(currentTeams) : [];
 
                     // The teams node is the authoritative session fence for score commits.
                     // Unlike a root transaction, this does not download/rewrite tournament
@@ -9322,59 +9299,36 @@
     };
 
     window.exportWesmaChampionVideo = async function () {
-        let recorder = null, videoStream = null, audioContextForExport = null, animationFrame = 0;
-        let sourceNode = null, destination = null;
+        let recorder = null;
         try {
-            const sourceCanvas = document.getElementById("champion-status-capture");
-            if (!sourceCanvas || !sourceCanvas.width || !sourceCanvas.height) {
-                throw new Error("Champions background is not ready. Close and reopen Champions, then try again.");
-            }
-            if (!songFile) throw new Error("Please choose an audio file first.");
+            const canvas = document.getElementById("champion-status-capture");
+            if (!canvas || !canvas.width || !canvas.height) throw new Error("Champions background is not ready. Close and reopen Champions, then try again.");
+            const audio = getSongAudio();
             const { start, end } = songInputs();
-            if (!Number.isFinite(end) || end <= start) throw new Error("Choose a valid song start and end time.");
-            if (!sourceCanvas.captureStream || typeof MediaRecorder === "undefined") {
-                throw new Error("This browser does not support video recording. Please use an updated Chrome browser.");
-            }
-            const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-            if (!AudioContextClass) throw new Error("Audio recording is not supported by this browser.");
+            if (!(end > start) || end > audio.duration + 0.1) throw new Error("Choose a valid start and end time within the song.");
+            if (!canvas.captureStream || typeof MediaRecorder === "undefined") throw new Error("This browser does not support video export. Please try a current Chrome or Safari browser.");
 
-            // Decode the selected local song into Web Audio. This avoids the
-            // unreliable HTMLAudioElement.captureStream path on Android browsers.
-            audioContextForExport = new AudioContextClass();
-            await audioContextForExport.resume();
-            const audioBytes = await songFile.arrayBuffer();
-            const decodedSong = await audioContextForExport.decodeAudioData(audioBytes.slice(0));
-            if (end > decodedSong.duration + 0.1) throw new Error("The selected song end time is beyond the audio duration.");
-
-            // Record a composite canvas so the selected cinematic effects are
-            // actually painted into every exported frame, not merely previewed.
-            const outputCanvas = document.createElement("canvas");
-            outputCanvas.width = 720;
-            outputCanvas.height = 1280;
-            const outputContext = outputCanvas.getContext("2d");
-            if (!outputContext) throw new Error("Could not create the video rendering surface.");
-
-            const candidates = [
-                "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
+            const mimeCandidates = [
+                "video/mp4;codecs=avc1,mp4a.40.2",
                 "video/mp4",
                 "video/webm;codecs=vp9,opus",
                 "video/webm;codecs=vp8,opus",
                 "video/webm"
             ];
-            const mimeType = candidates.find(type => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(type)) || "";
-            videoStream = outputCanvas.captureStream(30);
-            destination = audioContextForExport.createMediaStreamDestination();
-            sourceNode = audioContextForExport.createBufferSource();
-            sourceNode.buffer = decodedSong;
-            sourceNode.connect(destination);
-            destination.stream.getAudioTracks().forEach(track => videoStream.addTrack(track));
-
+            const mimeType = mimeCandidates.find(type => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(type)) || "";
+            const videoStream = canvas.captureStream(25);
+            const audioStream = audio.captureStream ? audio.captureStream() : (audio.mozCaptureStream ? audio.mozCaptureStream() : null);
+            if (!audioStream || !audioStream.getAudioTracks().length) {
+                videoStream.getTracks().forEach(track => track.stop());
+                throw new Error("This browser cannot attach the selected song to the video. Try Safari or an updated Chrome browser.");
+            }
+            audioStream.getAudioTracks().forEach(track => videoStream.addTrack(track));
             const chunks = [];
             recorder = new MediaRecorder(videoStream, mimeType ? { mimeType } : undefined);
             const finished = new Promise((resolve, reject) => {
                 recorder.ondataavailable = event => { if (event.data && event.data.size) chunks.push(event.data); };
                 recorder.onerror = event => reject(event.error || new Error("Video recording failed."));
-                recorder.onstop = resolve;
+                recorder.onstop = () => resolve();
             });
 
             const download = document.getElementById("wesma-champion-video-download");
@@ -9383,55 +9337,46 @@
             if (share) share.classList.add("hidden");
             if (championVideoUrl) URL.revokeObjectURL(championVideoUrl);
             championVideoBlob = null;
-            songStatus("Creating Champions video with selected song and effects…");
+            songStatus("Creating video with the current Champions background and selected song portion…");
 
-            const startedAt = performance.now();
-            const drawFrame = now => {
-                const elapsed = Math.max(0, (now - startedAt) / 1000);
-                outputContext.clearRect(0, 0, outputCanvas.width, outputCanvas.height);
-                outputContext.drawImage(sourceCanvas, 0, 0, outputCanvas.width, outputCanvas.height);
-                if (typeof wesmaFilmDrawEffects === "function") wesmaFilmDrawEffects(outputContext, elapsed);
-                if (elapsed < end - start && recorder && recorder.state === "recording") {
-                    animationFrame = requestAnimationFrame(drawFrame);
-                } else {
-                    animationFrame = 0;
+            audio.pause();
+            audio.currentTime = start;
+            recorder.start(250);
+            await audio.play();
+            const stopAtEnd = () => {
+                if (audio.currentTime >= end || audio.ended) {
+                    audio.pause();
+                    if (recorder && recorder.state !== "inactive") recorder.stop();
                 }
             };
-
-            recorder.start(250);
-            animationFrame = requestAnimationFrame(drawFrame);
-            sourceNode.start(0, start, end - start);
-            sourceNode.onended = () => {
+            audio.addEventListener("timeupdate", stopAtEnd);
+            const safetyTimer = setTimeout(() => {
                 if (recorder && recorder.state !== "inactive") recorder.stop();
-            };
+            }, Math.max(1000, (end - start + 2) * 1000));
             await finished;
-            if (animationFrame) cancelAnimationFrame(animationFrame);
+            clearTimeout(safetyTimer);
+            audio.removeEventListener("timeupdate", stopAtEnd);
             videoStream.getTracks().forEach(track => track.stop());
-            destination.stream.getTracks().forEach(track => track.stop());
-            await audioContextForExport.close();
+            audioStream.getTracks().forEach(track => track.stop());
 
-            const actualType = (recorder && recorder.mimeType) || mimeType || (chunks[0] && chunks[0].type) || "video/webm";
+            const actualType = mimeType || (chunks[0] && chunks[0].type) || "video/webm";
             championVideoBlob = new Blob(chunks, { type: actualType });
             if (!championVideoBlob.size) throw new Error("The browser produced an empty video file.");
             championVideoUrl = URL.createObjectURL(championVideoBlob);
-            const isMp4 = actualType.toLowerCase().includes("mp4");
+            const isMp4 = actualType.includes("mp4");
             const ext = isMp4 ? "mp4" : "webm";
             if (download) {
                 download.href = championVideoUrl;
                 download.download = "WESMA-Champions-" + Date.now() + "." + ext;
                 download.textContent = "DOWNLOAD " + ext.toUpperCase() + " VIDEO";
                 download.classList.remove("hidden");
-                download.setAttribute("target", "_self");
             }
             if (share) share.classList.remove("hidden");
-            songStatus("Video ready (" + ext.toUpperCase() + ") with the selected song and effects." +
-                (isMp4 ? " Ready to share to WhatsApp." : " This browser does not provide MP4 recording; WebM is available on this device."));
+            songStatus("Video ready (" + ext.toUpperCase() + "). " + (isMp4
+                ? "The MP4 includes the current Champions background and selected song."
+                : "This browser exports WebM rather than MP4. Download/share availability in WhatsApp depends on device support."));
         } catch (error) {
-            if (animationFrame) cancelAnimationFrame(animationFrame);
             try { if (recorder && recorder.state !== "inactive") recorder.stop(); } catch (_) {}
-            try { if (videoStream) videoStream.getTracks().forEach(track => track.stop()); } catch (_) {}
-            try { if (audioContextForExport && audioContextForExport.state !== "closed") await audioContextForExport.close(); } catch (_) {}
-            console.error("WESMA Champions video export failed:", error);
             songStatus(error.message || "Video export failed.");
         }
     };
